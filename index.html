@@ -57,7 +57,7 @@ const HALO_X = 210;
 
 // ---------- tuning ----------
 const CONFIG = {
-  startCharges: 3, maxCharges: 3, swordRecharge: 4, // she starts with a full rack of 3 (Will) — unlimited would be no fun; seconds per charge back, idle only
+  startCharges: 3, maxCharges: 3, swordRecharge: 1.5, // POLISH PASS (Will) — one fast clock: a star back every 1.5s // she starts with a full rack of 3 (Will) — unlimited would be no fun; seconds per charge back, idle only
   jumpV: 900, gravity: 2450, fastFall: 1050,
   slashRange: 128, contactRange: 36,
   attackTime: 0.18, recoverTime: 0.24,
@@ -82,7 +82,7 @@ function milestoneFor(idx) {
 }
 function speedMultiplier(d) { // the four stages drive the world's pace (Will): WALK / JOG / RUN / SPRINT
   const t = S ? S.elapsed : 0;
-  if (t < 10) return 0.5;
+  if (t < 10) return 0.68; // POLISH PASS (Will) — the run opens at a JOG; the only true walk in this game is THE WALK
   if (t < 20) return 0.75 + (t - 10) * 0.02;
   if (t < 30) return 0.98 + (t - 20) * 0.027;
   return Math.min(1.32 + d / 2600, 2.6);
@@ -555,7 +555,7 @@ function drawDying() {
 }
 function creditRecharge(seconds) { // near misses + deflections feed the blade
   const h = S.halo;
-  if (h.charges < CONFIG.maxCharges) h.chargeT += seconds;
+  // POLISH PASS (Will) — retired: no invisible credit refills. The rack runs on the single fast timer below; rewards live in score, combo and slow-mo.
 }
 function triggerPerfect() { // a move timed to the last instant — the game breathes
   if (S.perfectCd > 0) return;
@@ -633,6 +633,7 @@ function spawnShot() { // leaves her fingertips at the release frame
 function fireProjectile() {
   const h = S.halo;
   if ((S.mode !== 'playing' && S.mode !== 'overdrive') || h.fireCd > 0) return;
+  if (S.mode !== 'overdrive' && S.walkT <= 0) { if (h.charges <= 0) return; h.charges--; h.chargeT = 0; } // POLISH PASS (Will) — a thrown star SPENDS a star: 3 in the rack, no more, no less
   inputVsPair();
   soloGo('Throw'); // the authored throw beats (Snap V2)
   h.fireCd = 0.42; h.throwT = 0.24; h.throwSpawnT = 0.10; // windup, then release
@@ -647,9 +648,9 @@ function enterWalk() {
   const h = S.halo;
   S.walkT = 7; S.walkKills = 0;
   S.combo = 0; S.comboT = 0; // the chain cashes in
-  h.walkInT = 0.38; h.walkCutT = 0; h.walkCutIdx = 0;
+  h.walkInT = 0.55; h.walkCutT = 0; h.walkCutIdx = 0; // POLISH PASS — she SETTLES into the Walk, held a beat longer
   S.bootT = Math.max(S.bootT, 0.8); S.scanT = Math.max(S.scanT, 1.0); // her scanner flares
-  S.slowmoT = Math.max(S.slowmoT, 0.3);
+  S.slowmoT = Math.max(S.slowmoT, 0.55); S.hitStop = Math.max(S.hitStop, 0.12); // POLISH PASS — the room goes quiet when THE WALK starts
   floater(h.x + 70, h.y - 158, 'THE WALK', '#ffd166');
   SFX.perfect();
 }
@@ -718,17 +719,26 @@ function resolvePair() {
     e.dead = true; e.paired = false;
     disintegrate(e, S.mode === 'overdrive');
     startDeath(e, route);
+    if (p.name === 'Slam') S.hitStop = Math.max(S.hitStop, 0.08); // POLISH PASS — the head slam THUDS
     if (p.outcome === 'walkkill') { S.walkKills++; S.slowmoT = Math.max(S.slowmoT, 0.16); if (S.walkKills >= 6) exitWalk(); }
   } else if (p.outcome === 'block' || p.outcome === 'parry') {
     e.recoilT = 0.55; // he staggers back out of the recovery beats
+    S.hitStop = Math.max(S.hitStop, p.outcome === 'parry' ? 0.10 : 0.08); S.slowmoT = Math.max(S.slowmoT, 0.5); // POLISH PASS — the block/parry LANDS: freeze + breath
     h.parryT = 0.15; creditRecharge(1);
     if (p.outcome === 'parry') triggerPerfect();
     SFX.deflect();
   } else if (p.outcome === 'miss') {
+    S.hitStop = Math.max(S.hitStop, 0.07); S.slowmoT = Math.max(S.slowmoT, 0.45); // POLISH PASS — the slide/dodge snap breathes
     if (!e.nearMissed) { e.nearMissed = true; creditRecharge(1); floater(e.x, e.y - 104, p.name === 'Slide' ? 'SLIPPED BY' : 'NEAR MISS', '#7df9ff'); }
   } else if (p.outcome === 'ronin') {
     roninDefeated(true);
   }
+}
+function pairBeatDur(p, spd) { // POLISH PASS (Will) — the snap beat HOLDS: defensive reads hold longest, kills get a beat, the snap never speed-scales away
+  const base = p.route.f[Math.min(p.beat, 7)][5];
+  if (p.beat !== 4) return base / spd;
+  if (p.solo) return base;
+  return base * ((p.outcome === 'kill' || p.outcome === 'walkkill') ? 1.3 : 2.2);
 }
 function updatePair(dt) {
   const p = S.pair;
@@ -736,7 +746,7 @@ function updatePair(dt) {
   const h = S.halo;
   p.t += dt * 1000;
   const spd = pairSpeed();
-  let dur = p.route.f[Math.min(p.beat, 7)][5] / (p.beat === 4 ? 1 : spd);
+  let dur = pairBeatDur(p, spd);
   while (p.t >= dur) {
     p.t -= dur;
     p.beat++;
@@ -746,7 +756,7 @@ function updatePair(dt) {
       S.pair = null;
       return;
     }
-    dur = p.route.f[Math.min(p.beat, 7)][5] / (p.beat === 4 ? 1 : spd);
+    dur = pairBeatDur(p, spd);
   }
   const e = p.enemy;
   if (e && !e.dead) { // ease only small spacing errors into the authored gap — feet stay planted, no warping
@@ -1029,10 +1039,10 @@ function updateHalo(dt) {
   h.protectT = Math.max(0, h.protectT - dt);
   h.jumpBufferT = Math.max(0, h.jumpBufferT - dt);
   // sword recharge — only while she is NOT attacking
-  if (h.charges < CONFIG.maxCharges && h.attackT <= 0) {
+  if (h.charges < CONFIG.maxCharges) { // POLISH PASS — the rack refills on its fast clock no matter what she is doing
     h.chargeT += dt;
     if (h.chargeT >= CONFIG.swordRecharge) { h.charges++; h.chargeT = 0; }
-  } else if (h.attackT > 0) h.chargeT = 0;
+  }
   // movement: grounded she runs in place; airborne is pure physics
   if (h.grounded) {
     h.runTime += dt * (0.9 + speedMultiplier(S.distance) * 0.55);
@@ -1222,6 +1232,7 @@ function updateEnemies(dt, scroll) {
         if (e.duelist && startPair('Slide', e, 'miss')) { /* SNAP V2 — his blade passes over her hat, authored */ }
         else {
           e.confusedT = 0.95; e.nearMissed = true;
+          S.hitStop = Math.max(S.hitStop, 0.06); S.slowmoT = Math.max(S.slowmoT, 0.4); // POLISH PASS — her slide-under gets its beat
           creditRecharge(0.5); S.score += 25;
           floater(e.x - 4, e.y - 100, 'SLIPPED BY', '#7df9ff');
           SFX.dodge();
@@ -1231,6 +1242,7 @@ function updateEnemies(dt, scroll) {
         if (e.duelist && startPair(perfect ? 'Parry' : 'Block', e, perfect ? 'parry' : 'block')) { /* SNAP V2 — the clash is choreographed */ }
         else {
           e.dead = true; disintegrate(e, false); startDeath(e, 'cut');
+          S.hitStop = Math.max(S.hitStop, 0.07); S.slowmoT = Math.max(S.slowmoT, 0.35); // POLISH PASS — the shield crash reads
           h.parryT = 0.14; creditRecharge(1);
           floater(h.x + 30, h.y - 96, 'BLOCKED', '#ff9ff3');
           if (perfect) triggerPerfect();
@@ -1240,6 +1252,7 @@ function updateEnemies(dt, scroll) {
         if (e.duelist && h.dodgeT > 0 && startPair('Roll', e, 'miss')) { /* SNAP V2 — he commits, she is already gone */ }
         else if (!e.nearMissed) {
           e.nearMissed = true; creditRecharge(1); floater(e.x, e.y - 100, 'NEAR MISS', '#7df9ff');
+          if (h.dodgeT > 0) S.slowmoT = Math.max(S.slowmoT, 0.3); // POLISH PASS — a dodge past him breathes
           if (h.dodgeT > 0 && S.time - h.dodgeStartT <= CONFIG.perfectWindow) triggerPerfect();
         }
       } else {
@@ -1335,6 +1348,8 @@ function updateShots(dt) {
         burst(s.x, s.y, '#ffd166', 10, 170);
         burst(s.x, s.y, '#7df9ff', 6, 130);
         S.slowmoT = Math.max(S.slowmoT, 0.55); // the clash BREATHES — shuriken on shuriken gets its moment (Will)
+        S.hitStop = Math.max(S.hitStop, 0.12); // POLISH PASS — the clash FREEZES on one readable frame, both stars, both fighters
+        spawnFx(FX.impact, s.x, s.y, 0.3, 120, 1.3);
         S.combo++; S.bestCombo = Math.max(S.bestCombo, S.combo); S.comboAt = S.time; S.comboT = CONFIG.comboWindow;
         S.score += 25;
         creditRecharge(1);
@@ -2697,7 +2712,7 @@ function draw() {
     ctx.fillText('HOW TO PLAY', W / 2, 74);
     ctx.font = '700 14.5px Arial'; ctx.fillStyle = '#cfd2dc';
     ctx.fillText('One hit ends the run. Your sword swings on its own — every swing costs a charge (top-left).', W / 2, 112);
-    ctx.fillText('Charges refill while you are not swinging. Position is the game.', W / 2, 134);
+    ctx.fillText('Swings and thrown stars cost charges. They refill fast.', W / 2, 134);
     ctx.textAlign = 'left';
     const rows = [
       ['W / TAP FIELD', 'Jump — HOLD to float, release to fall. Tap = short hop.'],
