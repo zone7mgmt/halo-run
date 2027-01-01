@@ -31,6 +31,7 @@
     <button id="menuStart" aria-label="Start Run"></button>
     <button id="menuHelp" aria-label="How to Play"></button>
     <button id="menuLab" aria-label="Animation Lab" style="left:auto;right:2.5%;top:auto;bottom:2.5%;width:17%;height:9%;background:rgba(5,5,12,.55);color:#ffd166;font:900 11px Arial;letter-spacing:.12em;border:1px solid rgba(255,209,102,.5);border-radius:6px;">LAB</button>
+    <button id="menuSettings" aria-label="Settings" style="left:2.5%;right:auto;top:auto;bottom:2.5%;width:17%;height:9%;background:rgba(5,5,12,.55);color:#7df9ff;font:900 11px Arial;letter-spacing:.12em;border:1px solid rgba(125,249,255,.5);border-radius:6px;">SETTINGS</button>
   </div>
   <div id="devbar">
     <button onclick="devSkip()">+500m</button>
@@ -384,9 +385,10 @@ try {
 } catch (e) { MUSIC = null; }
 function syncMusic() {
   if (!MUSIC) return;
-  if (soundOn && musicStarted) { MUSIC.play().catch(() => {}); } else { MUSIC.pause(); }
+  if (musicOn && musicStarted) { MUSIC.play().catch(() => {}); } else { MUSIC.pause(); }
 }
 try { soundOn = localStorage.getItem('haloSound') !== '0'; } catch (e) {}
+let musicOn = true; try { musicOn = localStorage.getItem('haloMusic') !== '0'; } catch (e) {} // SETTINGS PASS (Will) — music has its own switch, separate from SFX
 let AC = null;
 function beep(freq, dur, type, vol, slide) {
   if (!soundOn) return;
@@ -468,7 +470,7 @@ function newState(mode) {
     slowmoT: 0, hitStop: 0, shake: 0, shakeY: 0, flashT: 0, zoom: 1,
     gust: 0, gustT: 6,
     envName: ENVS[0].name, envFlashT: 0, lastEnv: ENVS[0].name,
-    deathCause: null, devUsed: false, paused: false,
+    deathCause: null, devUsed: false, paused: false, dyingT: 0, zoomPunchT: 0, trailT: 0, recordRainT: 0, rainSpawnT: 0, mile5: false, mile10: false, streak10: false, streak20: false, streak30: false, // SMALL STUFF (Will, Jan 1)
     stats: { roninEncounters: 0, roninKills: 0, rearCounters: 0, pursuitsSurvived: 0, odExecutions: 0 }
   };
 }
@@ -600,7 +602,7 @@ function pressJump() {
     h.vy = -840;
     h.dblT = 0.34;
     S.arcs.push({ x: h.x + 6, y: h.y - 52, t: 0, max: 0.3, ang: 0.2 });
-    for (let i = 0; i < 3; i++) S.afterimages.push({ x: h.x - i * 10, y: h.y + i * 8, t: 0.3 - i * 0.06, tint: 'blue', attack: false, facing: 1 });
+    // AFTERIMAGE REMOVAL (Will, Jan 1) — one Halo, no shadow clones (double jump)
     dust(h.x + 4, h.y + 6, 5);
     floater(h.x + 10, h.y - 118, 'DOUBLE JUMP', '#7df9ff');
     SFX.jump();
@@ -652,6 +654,7 @@ function enterWalk() {
   S.bootT = Math.max(S.bootT, 0.8); S.scanT = Math.max(S.scanT, 1.0); // her scanner flares
   S.slowmoT = Math.max(S.slowmoT, 1.2); S.hitStop = Math.max(S.hitStop, 0.12); h.protectT = Math.max(h.protectT, 3); // WALK RULING (Will, Jan 1) — UNSTOPPABLE for 3 seconds, frames slowed
   floater(h.x + 70, h.y - 158, 'THE WALK', '#ffd166');
+  S.zoomPunchT = 0.3; // SMALL STUFF — THE WALK punches the camera too
   floater(h.x + 70, h.y - 126, 'UNSTOPPABLE', '#7df9ff'); // WALK RULING — the power-up announces itself
   SFX.perfect();
 }
@@ -711,6 +714,7 @@ function resolvePair() {
     const hx = h.x + rt.hit[0] * GS, hy = h.y + rt.hit[1] * GS;
     spawnFx(FX.impact, hx, hy, 0.22, 92, 1.1);
     burst(hx, hy, '#ffd9a0', 5, 190);
+    S.zoomPunchT = 0.22; // SMALL STUFF — every snap punches the camera
     if (p.name === 'Slam') S.shakeY = 7; // heavy: the camera dips with her (Snap V2 §10)
     else S.shake = Math.max(S.shake, p.outcome === 'parry' ? 3.5 : 2.5);
   }
@@ -789,6 +793,14 @@ function pairEnemyImg(id) {
 // contact point marked. Open it with L on the title screen.
 // ============================================================
 const LAB_ROUTES = Object.keys(ROUTES);
+const DEMO_LINES = { 'Jump': 'Jump — HOLD to float, release to fall', 'Double jump': 'Double jump — unlocked at 10 seconds', 'Float': 'Float — ride the top of the jump', 'Landing': 'Landing — she sticks it, petals up', 'Throw': 'Fire — her shuriken cancels enemy stars mid-air', 'Dodge exit': 'Dodge — untouchable, and time slows', 'Block': 'Block — a half-second parry in front of her', 'Parry': 'Parry — turn their steel aside', 'Slide': 'Slide — slip under him; he loses her completely', 'Slam': 'Slam — land ON a head to kill', 'Ground attack': 'Her sword — automatic, and it never runs out', 'Air attack': 'Air cut — deep chains keep her floating', 'Triple finisher': 'Triple finisher — the deep-chain technique', 'Roll': 'Roll — straight through the line', 'The Walk': 'THE WALK — chain a x15 combo. Unstoppable.', 'Ronin counter': 'Ronin counter — the reverse cut' };
+function enterDemo() { // HOW TO PLAY → WATCH THE MOVES: her whole moveset, played out live
+  const want = ['Jump', 'Double jump', 'Float', 'Throw', 'Slide', 'Block', 'Parry', 'Slam', 'Ground attack', 'Triple finisher', 'Roll', 'The Walk', 'Ronin counter', 'Landing', 'Dodge exit'];
+  const list = want.filter(n => ROUTES[n]);
+  enterLab();
+  S.lab.auto = true; S.lab.demoT = 0; S.lab.list = list; S.lab.pos = 0;
+  const ni = LAB_ROUTES.indexOf(list[0]); if (ni >= 0) S.lab.idx = ni;
+}
 function enterLab() {
   S.mode = 'lab';
   S.lab = { idx: 0, beat: 0, t: 0, speed: 1, playing: true };
@@ -799,6 +811,10 @@ function labRoute() { return ROUTES[LAB_ROUTES[S.lab.idx]]; }
 function updateLab(dt) {
   const L = S.lab;
   if (!L) return;
+  if (L.auto && L.list && L.list.length) { // WATCH THE MOVES — a new move every 2.6 seconds
+    L.demoT += dt;
+    if (L.demoT >= 2.6) { L.demoT = 0; L.pos = ((L.pos || 0) + 1) % L.list.length; const ni = LAB_ROUTES.indexOf(L.list[L.pos]); if (ni >= 0) { L.idx = ni; L.beat = 0; L.t = 0; } }
+  }
   const route = labRoute();
   if (L.playing) {
     L.t += dt * 1000 * L.speed;
@@ -840,6 +856,20 @@ function drawLabStage() {
     ctx.moveTo(hx, hy - 19); ctx.lineTo(hx, hy - 6); ctx.moveTo(hx, hy + 6); ctx.lineTo(hx, hy + 19); ctx.stroke();
     ctx.restore();
   }
+  if (L.auto) { // WATCH THE MOVES — public demo chrome: the move, and what it does
+    ctx.save();
+    ctx.fillStyle = 'rgba(4,4,10,.72)'; ctx.fillRect(0, 0, W, 92);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd166'; ctx.font = '900 30px Arial';
+    ctx.fillText(LAB_ROUTES[L.idx].toUpperCase(), W / 2, 42);
+    ctx.fillStyle = '#f2f2f5'; ctx.font = '700 16px Arial';
+    ctx.fillText(DEMO_LINES[LAB_ROUTES[L.idx]] || '', W / 2, 70);
+    ctx.fillStyle = 'rgba(4,4,10,.72)'; ctx.fillRect(0, H - 36, W, 36);
+    ctx.fillStyle = '#fff'; ctx.font = '700 13px Arial';
+    ctx.fillText('THE MOVES — LIVE DEMO · every move plays itself · tap anywhere to go back', W / 2, H - 14);
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.fillStyle = 'rgba(4,4,10,.78)'; ctx.fillRect(0, 0, W, 86);
   ctx.fillStyle = '#ffd166'; ctx.font = '900 19px Arial'; ctx.textAlign = 'left';
@@ -863,8 +893,7 @@ function dodgeAbility() {
   h.dodgeStartT = S.time;
   spawnFx(FX.evade, h.x - 4, h.y - 52, 0.3, 114, 1.15); // the cyan evade arc
   S.slowmoT = Math.max(S.slowmoT, 0.5);
-  for (let i = 0; i < 3; i++)
-    S.afterimages.push({ x: h.x - i * 14, y: h.y, t: 0.34 - i * 0.07, tint: 'blue', attack: false, facing: 1 });
+  // AFTERIMAGE REMOVAL (Will, Jan 1) — one Halo, no shadow clones (dodge)
   SFX.dodge();
 }
 function shieldAbility() {
@@ -895,6 +924,7 @@ function canvasPos(ev) {
 function handlePress(x, y) {
   if (S.mode === 'lab') {
     const L = S.lab;
+    if (L && L.auto) { exitLab(); S.mode = 'howto'; return; } // demo: any tap goes back to HOW TO PLAY
     if (L) {
       if (y < H * 0.45) { L.idx = (L.idx + 1) % LAB_ROUTES.length; L.beat = 0; L.t = 0; }
       else if (x < W / 2) L.playing = !L.playing;
@@ -903,21 +933,33 @@ function handlePress(x, y) {
     return;
   }
   if (inRect(SOUND_BTN, x, y)) {
-    soundOn = !soundOn;
-    try { localStorage.setItem('haloSound', soundOn ? '1' : '0'); } catch (e) {}
+    const master = !(soundOn || musicOn); // SETTINGS PASS — SOUND is the master mute; SETTINGS splits music from SFX
+    soundOn = master; musicOn = master;
+    try { localStorage.setItem('haloSound', soundOn ? '1' : '0'); localStorage.setItem('haloMusic', musicOn ? '1' : '0'); } catch (e) {}
     syncMusic();
     return;
   }
   if (inRect(PAUSE_BTN, x, y) && (S.mode === 'playing' || S.mode === 'overdrive')) { S.paused = !S.paused; return; }
   for (const k of ['up', 'down', 'slide', 'dodge', 'block', 'fire']) if (inBtn(BTNS[k], x, y)) { pressAction(k); return; }
+  if (S.mode === 'settings') {
+    if (x >= W / 2 - 170 && x <= W / 2 + 170 && y >= 196 && y <= 248) { musicOn = !musicOn; try { localStorage.setItem('haloMusic', musicOn ? '1' : '0'); } catch (e) {} syncMusic(); return; }
+    if (x >= W / 2 - 170 && x <= W / 2 + 170 && y >= 264 && y <= 316) { soundOn = !soundOn; try { localStorage.setItem('haloSound', soundOn ? '1' : '0'); } catch (e) {} return; }
+    if (x >= W / 2 - 100 && x <= W / 2 + 100 && y >= 344 && y <= 388) { S.mode = 'title'; return; }
+    return;
+  }
   if (S.mode === 'title') {
     if (x >= W / 2 + 12 && x <= W / 2 + 190 && y >= 478 && y <= 516) { S.mode = 'howto'; return; }
     startGame(); return;
   }
-  if (S.mode === 'howto') { S.mode = 'title'; return; }
+  if (S.mode === 'howto') {
+    if (x >= W / 2 - 110 && x <= W / 2 + 110 && y >= 452 && y <= 486) { enterDemo(); return; } // WATCH THE MOVES
+    S.mode = 'title'; return;
+  }
   if (S.mode === 'gameover') {
     if (x >= W / 2 - 190 && x <= W / 2 - 12 && y >= 470 && y <= 508) { S = newState('title'); return; }
-    startGame(); return;
+    if (x >= W / 2 + 12 && x <= W / 2 + 190 && y >= 470 && y <= 508) { startGame(); return; }
+    if (x >= W / 2 - 100 && x <= W / 2 + 100 && y >= 420 && y <= 458) { shareRun(); return; } // SMALL STUFF — SHARE MY RUN
+    return;
   }
   else if (y < H * 0.5) pressJump(); // tap upper field = jump, lower = nothing (buttons live there)
 }
@@ -960,7 +1002,7 @@ window.addEventListener('keydown', (ev) => {
   }
   if (c === 'Backquote') { document.getElementById('devbar').classList.toggle('open'); return; }
   if (c === 'KeyP') { if (S.mode === 'playing' || S.mode === 'overdrive') S.paused = !S.paused; return; }
-  if (c === 'KeyM') { soundOn = !soundOn; try { localStorage.setItem('haloSound', soundOn ? '1' : '0'); } catch (e) {} syncMusic(); return; }
+  if (c === 'KeyM') { const master = !(soundOn || musicOn); soundOn = master; musicOn = master; try { localStorage.setItem('haloSound', soundOn ? '1' : '0'); localStorage.setItem('haloMusic', musicOn ? '1' : '0'); } catch (e) {} syncMusic(); return; }
   if (S.paused) { S.paused = false; return; }
   // Will's desktop layout: W jump · S slam · A block · D dodge (arrows mirror)
   if (c === 'KeyW' || c === 'ArrowUp') pressJump();
@@ -981,7 +1023,7 @@ function startJump() {
 }
 function trySlash(target) {
   const h = S.halo;
-  h.charges--; // WALK RULING (Will, Jan 1) — spending no longer resets the recharge clock
+  // STAR ECONOMY FIX (Will, Jan 1) — the sword is FREE: the 3-star rack belongs to thrown stars only
   h.attackT = CONFIG.attackTime; h.recoverT = CONFIG.recoverTime;
   h.slashAlt = !h.slashAlt;
   h.chainPose = S.combo >= 4 ? 3 : (S.combo >= 2 ? 2 : 1); // the deeper the chain, the bigger the technique
@@ -1074,6 +1116,7 @@ function updateHalo(dt) {
       if (wasSlam) { h.slamImpactT = 0.40; h.strideT = 0.67; h.returnBoostT = 0.7; spawnFx(FX.slamfx, h.x + 12, GROUND_Y - 8, 0.32, 140, 2.4); } // impact frame, the pull, rebound, stride out — and she takes her line back
       else h.strideT = 0.27; // touchdown crouch, then the stride frame carries her back into the run
       dust(h.x + 4, GROUND_Y, 7);
+      spawnFx(FX.petalfx, h.x + 6, GROUND_Y - 12, 0.55, wasSlam ? 120 : 74, 1.5); // SMALL STUFF (Will) — landings kick up cherry petals
       ripple(h.x + 6, GROUND_Y + 2, '#7df9ff');
       SFX.land();
       if (h.jumpBufferT > 0) startJump();
@@ -1121,7 +1164,7 @@ function updateHalo(dt) {
   if (S.walkT <= 0 && h.attackT <= 0 && h.recoverT <= 0 && h.shieldT <= 0 && h.dodgeT <= 0 && h.slideT <= 0 &&
       h.finishT <= 0 && h.counterT <= 0 && h.slamImpactT <= 0 && h.landT <= 0 && h.throwT <= 0) { // no cutting mid-slide — a slide is a committed slip-under (Will)
     const inOD = S.mode === 'overdrive';
-    if (inOD || h.charges > 0) {
+    { // STAR ECONOMY FIX — she swings whenever she is free to swing; no star required
       for (const e of S.enemies) {
         if (e.dead || e.sky) continue;
         const dx = e.x - h.x;
@@ -1158,17 +1201,9 @@ function spawnStar(fromE) {
   });
   beep(990, 0.07, 'square', 0.025, -300);
 }
-function loseHeart(cause) {
-  if (S.mode === 'overdrive' || S.mode === 'overdrive-charge') return;
-  const h = S.halo;
-  if (h.protectT > 0 || h.dodgeT > 0) return;
-  S.deathCause = cause;
+// ---------- SMALL STUFF (Will, Jan 1) — death finish, Instagram share card, danger arrows ----------
+function finishDeath() {
   S.mode = 'gameover';
-  S.crackT = 0.4; // the scanner cracks on death — and only on death
-  S.flashT = 0.5; S.shake = 9;
-  burst(h.x + 10, h.y - 50, '#ff4757', 26, 260);
-  burst(h.x + 10, h.y - 50, '#7df9ff', 14, 200);
-  SFX.death();
   if (!S.devUsed) {
     const rec = loadRecords();
     S.newRecord = Math.floor(S.distance) > (rec.bestDistance || 0) && S.distance > 50;
@@ -1178,6 +1213,85 @@ function loseHeart(cause) {
       roninKills: (rec.roninKills || 0) + S.stats.roninKills
     });
   }
+  if (S.newRecord) S.recordRainT = 2.4; // a new record rains petals on the end screen
+}
+function shareToast(text) {
+  try {
+    const old = document.getElementById('z7ShareToast'); if (old) old.remove();
+    const d = document.createElement('div');
+    d.id = 'z7ShareToast';
+    d.textContent = text;
+    d.style.cssText = 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:9999;background:rgba(8,8,12,.92);border:1px solid #ff2e88;border-radius:999px;color:#f2f2f5;font:700 13px -apple-system,"Segoe UI",Roboto,sans-serif;padding:10px 16px;max-width:92vw;text-align:center;box-shadow:0 0 18px rgba(255,46,136,.4)';
+    document.body.appendChild(d);
+    setTimeout(() => { try { d.remove(); } catch (e) {} }, 4200);
+  } catch (e) {}
+}
+function shareRun() { // SHARE MY RUN — builds a square score card and hands it to Instagram via the share sheet
+  try {
+    const dist = Math.floor(S.distance), score = S.score, combo = S.bestCombo;
+    const card = document.createElement('canvas'); card.width = 1080; card.height = 1080;
+    const c = card.getContext('2d');
+    c.fillStyle = '#05050a'; c.fillRect(0, 0, 1080, 1080);
+    if (typeof TITLE_ART !== 'undefined' && TITLE_ART && TITLE_ART.complete && TITLE_ART.naturalWidth) {
+      const iw = TITLE_ART.naturalWidth, ih = TITLE_ART.naturalHeight, sc = Math.max(1080 / iw, 1080 / ih);
+      c.globalAlpha = 0.85; c.drawImage(TITLE_ART, (1080 - iw * sc) / 2, (1080 - ih * sc) / 2, iw * sc, ih * sc); c.globalAlpha = 1;
+    }
+    const g = c.createLinearGradient(0, 420, 0, 1080);
+    g.addColorStop(0, 'rgba(3,3,8,0)'); g.addColorStop(0.55, 'rgba(3,3,8,.82)'); g.addColorStop(1, 'rgba(3,3,8,.96)');
+    c.fillStyle = g; c.fillRect(0, 0, 1080, 1080);
+    c.textAlign = 'center';
+    c.fillStyle = '#ff2038'; c.font = '900 92px Arial'; c.fillText('HALO RUN', 540, 640);
+    c.fillStyle = '#ffffff'; c.font = '900 64px Arial'; c.fillText('I RAN ' + dist + 'm', 540, 736);
+    c.fillStyle = '#ffd166'; c.font = '900 44px Arial'; c.fillText('SCORE ' + score + '  —  BEST COMBO x' + combo, 540, 806);
+    c.fillStyle = '#f2f2f5'; c.font = '700 38px Arial'; c.fillText('Think you can beat it?', 540, 896);
+    c.fillStyle = '#35c4ff'; c.font = '900 40px Arial'; c.fillText('zone7mgmt.com/zone7arcade', 540, 962);
+    const caption = 'I ran ' + dist + 'm in HALO RUN 👑 Score ' + score + ', best combo x' + combo + '. Think you can beat it? Play free — zone7mgmt.com/zone7arcade #HaloRun #Zone7 #PlayGround';
+    card.toBlob((blob) => {
+      if (!blob) { shareToast('Share card failed to render — screenshot your run instead.'); return; }
+      const file = new File([blob], 'halo-run-score.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], text: caption }).catch(() => {});
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'halo-run-score.png'; a.click();
+      if (navigator.clipboard) navigator.clipboard.writeText(caption).catch(() => {});
+      shareToast('Score card saved — post it to Instagram. The caption is copied for you.');
+    });
+  } catch (e) { shareToast('Share failed here — a screenshot of your run works too.'); }
+}
+function drawDangerArrows() { // fair warning: a winding-up enemy at the edge never cheap-shots her
+  if (S.mode !== 'playing' && S.mode !== 'overdrive') return;
+  const pulse = 0.6 + 0.4 * Math.sin(S.time * 10);
+  for (const e of S.enemies) {
+    if (e.dead) continue;
+    ctx.save();
+    if (e.sky && (e.state === 'aim' || e.state === 'windup')) {
+      const x = Math.max(24, Math.min(W - 24, e.x)), y = 30;
+      ctx.globalAlpha = pulse; ctx.fillStyle = '#ff2e3e'; ctx.shadowColor = '#ff2e3e'; ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.moveTo(x - 11, y - 8); ctx.lineTo(x + 11, y - 8); ctx.lineTo(x, y + 10); ctx.closePath(); ctx.fill();
+    } else if (e.thrower && e.aiming && e.x > W - 60) {
+      const y = Math.max(60, Math.min(H - 120, e.y - 70));
+      ctx.globalAlpha = pulse; ctx.fillStyle = '#ffb020'; ctx.shadowColor = '#ffb020'; ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.moveTo(W - 26, y - 11); ctx.lineTo(W - 26, y + 11); ctx.lineTo(W - 6, y); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function loseHeart(cause) {
+  if (S.mode === 'overdrive' || S.mode === 'overdrive-charge') return;
+  const h = S.halo;
+  if (h.protectT > 0 || h.dodgeT > 0) return;
+  if (S.dyingT > 0) return; // SMALL STUFF — already dying; the slow-mo owns the moment
+  S.deathCause = cause;
+  S.dyingT = 1.0; // SMALL STUFF (Will) — death plays out in slow motion for a full second before SIGNAL LOST
+  S.slowmoT = Math.max(S.slowmoT, 1.0);
+  S.crackT = 0.4; // the scanner cracks on death — and only on death
+  S.flashT = 0.5; S.shake = 9;
+  burst(h.x + 10, h.y - 50, '#ff4757', 26, 260);
+  burst(h.x + 10, h.y - 50, '#7df9ff', 14, 200);
+  SFX.death();
 }
 function updateEnemies(dt, scroll) {
   const h = S.halo;
@@ -1262,7 +1376,7 @@ function updateEnemies(dt, scroll) {
     } else if (!e.nearMissed && dx < -40 && dx > -90 && Math.abs(e.y - h.y) >= 96) {
       // she jumped clean over him — skim him and the game breathes slow-mo
       e.nearMissed = true; creditRecharge(1);
-      S.afterimages.push({ x: h.x, y: h.y, t: 0.26, tint: 'blue', attack: false, facing: 1 });
+      // AFTERIMAGE REMOVAL (Will, Jan 1) — one Halo, no shadow clones
       S.arcs.push({ x: h.x + 4, y: h.y + 8, t: 0, max: 0.26, ang: 2.6 });
       if (GROUND_Y - h.y <= 168) { triggerPerfect(); floater(e.x, e.y - 104, 'PERFECT CLEAR', '#aef7ff'); }
       else floater(e.x, e.y - 104, 'CLEARED', '#7df9ff');
@@ -1442,8 +1556,7 @@ function updateSky(dt, scroll) {
         } else if (h.dodgeT > 0 || h.protectT > 0) {
           e.state = 'exit';
           floater(h.x, h.y - 100, 'EVADED', '#7df9ff');
-        } else if (S.mode === 'overdrive' || (h.charges > 0 && h.recoverT <= 0)) {
-          if (S.mode !== 'overdrive') { h.charges--; } // WALK RULING (Will, Jan 1) — spending no longer resets the recharge clock
+        } else if (S.mode === 'overdrive' || h.recoverT <= 0) { // STAR ECONOMY FIX — interceptions are swordwork: free
           e.dead = true; disintegrate(e, S.mode === 'overdrive');
           startDeath(e, S.mode === 'overdrive' ? 'skyOD' : 'sky');
           h.attackT = 0.16; h.recoverT = 0.12;
@@ -1516,8 +1629,7 @@ function updateRonin(dt, scroll) {
     if (h.dodgeT > 0) { p.telegraph = 0; p.lunges++; floater(h.x, h.y - 104, 'EVADED', '#7df9ff'); if (S.time - h.dodgeStartT <= CONFIG.perfectWindow) triggerPerfect(); r.x = h.x - 170; }
     else if (p.telegraph <= 0.1 && !h.grounded && h.y < GROUND_Y - 96) { p.telegraph = 0; p.lunges++; floater(h.x, h.y - 60, 'OVER THE BLADE', '#7df9ff'); r.x = h.x - 170; creditRecharge(1); }
     else if (p.telegraph <= 0.12 && h.shieldT > 0) { p.telegraph = 0; p.lunges++; h.parryT = 0.16; floater(h.x, h.y - 104, 'DEFLECTED', '#ff9ff3'); creditRecharge(1); SFX.deflect(); r.x = h.x - 170; }
-    else if (p.telegraph <= 0.12 && h.charges > 0) {
-      h.charges--; // WALK RULING (Will, Jan 1) — spending no longer resets the recharge clock
+    else if (p.telegraph <= 0.12) { // STAR ECONOMY FIX — the reverse cut is swordwork: free
       S.hitStop = Math.max(S.hitStop, 0.06);
       startSoloPair('Ronin counter'); // her side of the authored counter (Snap V2)
       roninDefeated(true);
@@ -1581,7 +1693,10 @@ function update(dtRaw) {
   let dt = dtRaw;
   if (S.slowmoT > 0) { S.slowmoT -= dtRaw; dt = dtRaw * 0.35; }
   if (S.hitStop > 0) { S.hitStop -= dtRaw; dt = Math.min(dt, dtRaw * 0.1); }
-  const zoomTarget = S.mode === 'overdrive-charge' ? 1.03 : 1; // no camera zoom in normal movement (Will, pack 4)
+  if (S.dyingT > 0) { S.dyingT -= dtRaw; if (S.dyingT <= 0) finishDeath(); } // SMALL STUFF — the slow-mo death lands in SIGNAL LOST
+  S.zoomPunchT = Math.max(0, S.zoomPunchT - dtRaw);
+  if (S.recordRainT > 0) { S.recordRainT -= dtRaw; S.rainSpawnT -= dtRaw; if (S.rainSpawnT <= 0) { S.rainSpawnT = 0.16; spawnFx(FX.petalfx, 60 + Math.random() * (W - 120), 30 + Math.random() * 110, 0.9, 70, 1.2); } }
+  const zoomTarget = S.mode === 'overdrive-charge' ? 1.03 : (S.zoomPunchT > 0 ? 1.045 : 1); // SMALL STUFF (Will, Jan 1) — snaps punch the camera for a beat; the pack-4 no-zoom rule still holds for plain movement
   S.zoom += (zoomTarget - S.zoom) * Math.min(1, dtRaw * 3);
   // scene crossfade, sprite FX, scanner lock cycle, storm bolts (pack 4)
   if (S.sceneFade < 1) { S.sceneFade = Math.min(1, S.sceneFade + dtRaw / 1.4); if (S.sceneFade >= 1) S.scenePrev = null; }
@@ -1639,6 +1754,13 @@ function update(dtRaw) {
   S.perfectCd = Math.max(0, S.perfectCd - dtRaw);
   S.perfectFlashT = Math.max(0, S.perfectFlashT - dtRaw);
   // the combo lives only while the chain keeps moving
+  // SMALL STUFF (Will) — combo milestones + kill-streak callouts, once per chain / run
+  if (S.combo >= 5 && !S.mile5) { S.mile5 = true; floater(h.x + 60, h.y - 150, "SHE'S WARMING UP", '#7df9ff'); }
+  if (S.combo >= 10 && !S.mile10) { S.mile10 = true; floater(h.x + 60, h.y - 150, 'THE WALK IS COMING', '#ffd166'); }
+  if (S.combo === 0) { S.mile5 = false; S.mile10 = false; }
+  if (S.kills >= 10 && !S.streak10) { S.streak10 = true; floater(h.x + 60, h.y - 176, 'RAMPAGE — 10 ELIMINATIONS', '#ff9f43'); }
+  if (S.kills >= 20 && !S.streak20) { S.streak20 = true; floater(h.x + 60, h.y - 176, 'MASSACRE — 20 ELIMINATIONS', '#ff6b81'); }
+  if (S.kills >= 30 && !S.streak30) { S.streak30 = true; floater(h.x + 60, h.y - 176, 'ZONE7 LEGEND — 30 ELIMINATIONS', '#ffd166'); }
   if (S.comboT > 0) {
     S.comboT -= dt;
     if (S.comboT <= 0) {
@@ -1682,6 +1804,7 @@ function update(dtRaw) {
   S.flashes = S.flashes.filter(f => f.t > 0);
   for (const a of S.afterimages) { a.x -= scroll * 0.4 * dt; a.t -= dt; }
   S.afterimages = S.afterimages.filter(a => a.t > 0);
+  // AFTERIMAGE REMOVAL (Will, Jan 1) — the Walk/Overdrive ghost trail was cut before it ever shipped: one Halo only
   // scarf ribbon
   if (S.mode === 'playing' || S.mode === 'overdrive' || S.mode === 'overdrive-charge') {
     for (const p of S.ribbon) p.x -= scroll * dt * 0.92;
@@ -1701,6 +1824,7 @@ const menuVideoEl = document.getElementById('menuVideo');
 let menuShown = null;
 if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches && menuVideoEl && menuVideoEl.pause) menuVideoEl.autoplay = false;
 window.addEventListener('halo:start', e => { e.preventDefault(); startGame(); });
+window.addEventListener('halo:settings', e => { e.preventDefault(); if (S.mode === 'title') S.mode = 'settings'; });
 window.addEventListener('halo:help', e => { e.preventDefault(); if (S.mode === 'title') S.mode = 'howto'; });
 function bindMenuButton(id, evName) {
   const b = document.getElementById(id);
@@ -1710,6 +1834,8 @@ bindMenuButton('menuStart', 'halo:start');
 bindMenuButton('menuHelp', 'halo:help');
 window.addEventListener('halo:lab', e => { e.preventDefault(); if (S.mode === 'title') enterLab(); });
 bindMenuButton('menuLab', 'halo:lab');
+bindMenuButton('menuSettings', 'halo:settings');
+const labBtnEl = document.getElementById('menuLab'); if (labBtnEl) labBtnEl.style.display = 'none'; // SETTINGS PASS (Will, Jan 1) — LAB leaves the public menu; the moves demo lives in HOW TO PLAY, the Lab stays on the L key
 function syncMenu() {
   if (!menuWrapEl || !menuWrapEl.style) return;
   const show = S.mode === 'title';
@@ -2183,7 +2309,7 @@ function drawHalo() {
   else if (h.slamImpactT > 0) drew = drawPose(h.slamImpactT > 0.26 ? POSES.slamimp : (h.slamImpactT > 0.13 ? POSES.s4 : POSES.c02), 0.5, h.x, h.y, 128, {}); // blade in the earth, the pull free, then the rebound out
   else if (h.strideT > 0) drew = h.strideT > 0.14 ? drawPose(POSES.land, POSE_ANCHOR.land, h.x, h.y, 124, {}) : drawPose(POSES.stride, 0.5, h.x, h.y, 128, {});
   if (!drew && !air) { // an enemy closing in and a charge ready: she coils (the windup beat)
-    const winding = h.charges > 0 && S.enemies.some(e => !e.dead && !e.sky && (e.x - h.x) > 138 && (e.x - h.x) < 240);
+    const winding = S.enemies.some(e => !e.dead && !e.sky && (e.x - h.x) > 138 && (e.x - h.x) < 240);
     if (winding) drew = drawPose(S.combo > 0 ? POSES.c01 : POSES.windup, 0.5, h.x + 2, h.y, 128, {});
   }
   if (!drew && !air) { // THE RUN CYCLE — the heartbeat of the ground game
@@ -2379,6 +2505,7 @@ function drawHUD() {
     ctx.restore();
     ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fillRect(W - 158, 64, 100, 4);
     ctx.fillStyle = hot ? '#ff4757' : (warm ? '#ff9f43' : '#ffd166');
+    if (S.comboT < 0.7) ctx.fillStyle = Math.sin(S.time * 14) > 0 ? '#ff2038' : '#ffd166'; // SMALL STUFF — the chain is about to lapse: the bar flashes its warning
     ctx.fillRect(W - 158, 64, 100 * Math.max(0, S.comboT / CONFIG.comboWindow), 4);
     if (hot) { // x15 triggers THE WALK — the pack-5 special
       ctx.fillStyle = '#ffffff'; ctx.font = '900 11px Arial'; ctx.textAlign = 'right';
@@ -2410,9 +2537,9 @@ function drawHUD() {
     ctx.restore();
     ctx.textAlign = 'left';
   }
-  // sword charges — red diamonds + recharge sliver
+  // throwing-star rack — red diamonds + recharge sliver (STAR ECONOMY FIX: the rack is throws)
   ctx.fillStyle = '#9a9aa8'; ctx.font = '700 10px Arial';
-  ctx.fillText('SWORD', 54, 56);
+  ctx.fillText('STARS', 54, 56);
   for (let i = 0; i < CONFIG.maxCharges; i++) {
     const cx = 104 + i * 20, cy = 51;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 4);
@@ -2445,7 +2572,7 @@ function drawHUD() {
   // sound + pause
   ctx.fillStyle = 'rgba(20,20,32,.85)'; ctx.fillRect(SOUND_BTN.x, SOUND_BTN.y, SOUND_BTN.w, SOUND_BTN.h);
   ctx.fillStyle = '#fff'; ctx.font = '900 10px Arial'; ctx.textAlign = 'center';
-  ctx.fillText(soundOn ? 'SOUND' : 'MUTE', SOUND_BTN.x + 20, SOUND_BTN.y + 19);
+  ctx.fillText((soundOn || musicOn) ? 'SOUND' : 'MUTE', SOUND_BTN.x + 20, SOUND_BTN.y + 19);
   ctx.fillStyle = 'rgba(20,20,32,.85)'; ctx.fillRect(PAUSE_BTN.x, PAUSE_BTN.y, PAUSE_BTN.w, PAUSE_BTN.h);
   ctx.fillStyle = '#fff'; ctx.font = '900 15px Arial';
   ctx.fillText(S.paused ? '>' : '||', PAUSE_BTN.x + 20, PAUSE_BTN.y + 22);
@@ -2567,6 +2694,13 @@ function drawControls() {
     ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; ctx.stroke();
     ctx.restore();
   }
+  if (h.charges <= 0) { // SMALL STUFF (Will) — empty rack: FIRE pulses red so a dry tap is never a mystery
+    ctx.save();
+    const pr = BTNS.fire.r + 5 + Math.sin(S.time * 10) * 2.5;
+    ctx.beginPath(); ctx.arc(BTNS.fire.x, BTNS.fire.y, pr, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,46,62,' + (0.55 + 0.35 * Math.sin(S.time * 10)) + ')'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+  }
 }
 
 // ============================================================
@@ -2595,9 +2729,10 @@ function draw() {
   drawDying();
   for (const p of S.projectiles) if (!p.dead) drawProjectile(p);
   for (const s of S.shots) if (!s.dead) drawShot(s);
-  for (const a of S.afterimages) drawActor(0, a.x, a.y, 118, { alpha: Math.max(0, a.t) * 0.9, ghost: true });
+  // AFTERIMAGE REMOVAL (Will, Jan 1) — ghost-clone rendering removed; she is one character
   drawHalo();
   drawFx();
+  drawDangerArrows(); // SMALL STUFF — fair-warning arrows for winding-up enemies
   drawScannerFx();
   for (const pt of S.particles) {
     ctx.globalAlpha = Math.max(0, pt.life / pt.max);
@@ -2712,8 +2847,8 @@ function draw() {
     ctx.fillStyle = '#fff'; ctx.font = '900 30px Arial';
     ctx.fillText('HOW TO PLAY', W / 2, 74);
     ctx.font = '700 14.5px Arial'; ctx.fillStyle = '#cfd2dc';
-    ctx.fillText('One hit ends the run. Your sword swings on its own — every swing costs a charge (top-left).', W / 2, 112);
-    ctx.fillText('Swings and thrown stars cost charges. They refill fast.', W / 2, 134);
+    ctx.fillText('One hit ends the run. Your sword swings on its own — and her blade never runs out.', W / 2, 112);
+    ctx.fillText('Thrown stars cost charges — 3 in the rack, refilling fast. Spend them smart.', W / 2, 134);
     ctx.textAlign = 'left';
     const rows = [
       ['W / TAP FIELD', 'Jump — HOLD to float, release to fall. Tap = short hop.'],
@@ -2727,17 +2862,33 @@ function draw() {
       ['OVERDRIVE', 'Distance milestones charge it — a burst of invincible speed.'],
       ['THE RONIN', 'He hunts you down the path. Jump his sweep, dodge it, or cut him.']
     ];
+    const THUMBS = { 0: ['Jump', 3], 1: ['Slam', 4], 2: ['Block', 4], 3: ['Roll', 4], 4: ['Throw', 3], 6: ['The Walk', 4] }; // SETTINGS PASS — her real frames beside the moves they teach
     let ry = 178;
-    for (const [k, v] of rows) {
+    for (let i = 0; i < rows.length; i++) {
+      const [k, v] = rows[i];
       ctx.fillStyle = '#7df9ff'; ctx.font = '900 13.5px Arial';
       ctx.fillText(k, 108, ry);
       ctx.fillStyle = '#e8e9ee'; ctx.font = '700 13.5px Arial';
       ctx.fillText(v, 268, ry);
+      const th = THUMBS[i];
+      if (th && ROUTES[th[0]] && ROUTES[th[0]].f[th[1]]) { const fr = ROUTES[th[0]].f[th[1]]; drawPose(LAB[fr[0]], 0.5, 56, ry + 3, 40, {}); }
       ry += 27;
     }
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe14d'; ctx.font = '900 15px Arial';
-    if (Math.sin(S.time * 4) > -0.3) ctx.fillText('TAP ANYWHERE TO GO BACK', W / 2, 496);
+    drawMenuButton(W / 2 - 110, 452, 220, 34, '#ffd166', '▶ WATCH THE MOVES');
+    if (Math.sin(S.time * 4) > -0.3) ctx.fillText('TAP ANYWHERE TO GO BACK', W / 2, 524);
+  }
+  if (S.mode === 'settings') {
+    ctx.fillStyle = 'rgba(3,3,10,.9)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff'; ctx.font = '900 30px Arial';
+    ctx.fillText('SETTINGS', W / 2, 130);
+    ctx.font = '700 14px Arial'; ctx.fillStyle = '#cfd2dc';
+    ctx.fillText('Your call — the game remembers.', W / 2, 162);
+    drawMenuButton(W / 2 - 170, 196, 340, 52, musicOn ? '#19e3c2' : '#5a5a66', musicOn ? 'MUSIC: ON' : 'MUSIC: OFF');
+    drawMenuButton(W / 2 - 170, 264, 340, 52, soundOn ? '#19e3c2' : '#5a5a66', soundOn ? 'SOUND FX: ON' : 'SOUND FX: OFF');
+    drawMenuButton(W / 2 - 100, 344, 200, 44, '#ffd166', 'BACK');
   }
   if (S.mode === 'gameover') {
     ctx.fillStyle = 'rgba(3,3,8,.74)'; ctx.fillRect(0, 0, W, H);
@@ -2759,6 +2910,7 @@ function draw() {
     ctx.fillStyle = '#9a9aa8'; ctx.font = '700 13px Arial';
     ctx.fillText('PERSONAL BEST — ' + (rec.bestDistance || 0) + 'm  |  ' + (rec.bestScore || 0) + ' PTS  |  Lifetime Ronin kills: ' + (rec.roninKills || 0), W / 2, 356);
     if (S.newRecord) { ctx.fillStyle = '#ffe14d'; ctx.font = '900 19px Arial'; ctx.fillText('★ NEW RECORD ★', W / 2, 392); }
+    drawMenuButton(W / 2 - 100, 420, 200, 38, '#ff2e88', 'SHARE MY RUN'); // SMALL STUFF — the Instagram score card
     drawMenuButton(W / 2 - 190, 470, 178, 38, '#9a9aa8', 'MENU');
     drawMenuButton(W / 2 + 12, 470, 178, 38, '#ff2038', 'RUN AGAIN  ▶');
   }
