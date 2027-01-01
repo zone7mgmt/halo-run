@@ -59,7 +59,7 @@ const HALO_X = 210;
 
 // ---------- tuning ----------
 const CONFIG = {
-  startCharges: 3, maxCharges: 3, swordRecharge: 1.5, // POLISH PASS (Will) — one fast clock: a star back every 1.5s // she starts with a full rack of 3 (Will) — unlimited would be no fun; seconds per charge back, and the clock never resets
+  startCharges: 3, maxCharges: 3, swordRecharge: 1.5, l1Recharge: 2.5, // POLISH PASS (Will) — one fast clock: a star back every 1.5s // she starts with a full rack of 3 (Will) — unlimited would be no fun; seconds per charge back, and the clock never resets
   jumpV: 900, gravity: 2450, fastFall: 1050,
   slashRange: 128, contactRange: 36,
   attackTime: 0.18, recoverTime: 0.24,
@@ -515,7 +515,7 @@ function newState(mode) {
     gust: 0, gustT: 6,
     envName: ENVS[0].name, envFlashT: 0, lastEnv: ENVS[0].name,
     deathCause: null, devUsed: false, paused: false, dyingT: 0, zoomPunchT: 0, trailT: 0, recordRainT: 0, rainSpawnT: 0, mile5: false, mile10: false, streak10: false, streak20: false, streak30: false, // SMALL STUFF (Will, Jan 1)
-    perfectChain: 0, walkBanked: false, dual: false, spinT: 0, spinCd: 0, spinCardT: 0, spinHits: null, streaks: [], bentShown: false, scanPulseT: 0, // ARSENAL + LEVEL 2 (Will, Jan 1)
+    perfectChain: 0, walkFired: false, dual: false, spinT: 0, spinCd: 0, spinCardT: 0, spinHits: null, streaks: [], bentShown: false, scanPulseT: 0, // ARSENAL + LEVEL 2 (Will, Jan 1)
     stats: { roninEncounters: 0, roninKills: 0, rearCounters: 0, pursuitsSurvived: 0, odExecutions: 0 }
   };
 }
@@ -1188,7 +1188,7 @@ function updateHalo(dt) {
   // sword recharge — only while she is NOT attacking
   if (h.charges < CONFIG.maxCharges) { // POLISH PASS — the rack refills on its fast clock no matter what she is doing
     h.chargeT += rdt(dt);
-    if (h.chargeT >= CONFIG.swordRecharge) { h.charges++; h.chargeT = 0; }
+    if (h.chargeT >= (S.dual ? CONFIG.swordRecharge : CONFIG.l1Recharge)) { h.charges++; h.chargeT = 0; } // WILL — Level 1 stars are a real resource (2.5s each); Level 2 refills fast
   }
   // movement: grounded she runs in place; airborne is pure physics
   if (h.grounded) {
@@ -1424,10 +1424,11 @@ function tryAutoDodge(cause) { // ARSENAL — the lean: fires a beat before a hi
 function onWalkEnd() { // LEVEL 2 — the FIRST power Walk changes her: second sword, pace resets, Level 2 begins
   if (S.dual) return;
   S.dual = true;
-  S.elapsed = 0; S.walkBanked = false;
+  S.elapsed = 0; S.walkFired = false; // the new pace cycle earns its own Walk
   S.halo.drawT = 0.8; // SECOND DRAW — P0, P1 (held), P2
   S.spinCd = 0; S.spinCardT = 5.5;
   S.banner = { text: 'LEVEL 2 — DUAL WIELD', t: 2.4 };
+  CONFIG.maxCharges = 6; S.halo.charges = 6; floater(S.halo.x + 60, S.halo.y - 150, 'SIX-STAR RACK', '#ffd166'); // WILL — the 6-rack is a Level 2 grant
   SFX.fanfare();
 }
 function slamShockwave() {
@@ -1932,26 +1933,28 @@ function update(dtRaw) {
   S.elapsed += dt;
   if (!S.unlocks.jump && S.elapsed >= CONFIG.unlockJumpAt) {
     S.unlocks.jump = true;
-    S.banner = { text: 'DOUBLE JUMP UNLOCKED', t: 2.2 };
+    S.banner = { text: 'DOUBLE JUMP UNLOCKED', t: 3.2 };
+    floater(S.halo.x + 150, S.halo.y - 170, 'DOUBLE JUMP', '#7df9ff');
     SFX.overdrive();
   }
   if (!S.unlocks.dodge && S.elapsed >= CONFIG.unlockDodgeAt) {
     S.unlocks.dodge = true;
     S.halo.dodgeCharges = 2;
-    S.banner = { text: 'DOUBLE DODGE UNLOCKED', t: 2.2 };
+    S.banner = { text: 'DOUBLE DODGE UNLOCKED', t: 3.2 };
+    floater(S.halo.x + 150, S.halo.y - 170, 'DOUBLE DODGE', '#7df9ff');
     SFX.fanfare();
   }
   if (!S.unlocks.auto && S.elapsed >= CONFIG.unlockAutoAt) {
     S.unlocks.auto = true;
     S.halo.autoCharges = 3;
-    S.banner = { text: 'AUTO DODGE x3 UNLOCKED', t: 2.2 };
+    S.banner = { text: 'AUTO DODGE x3 UNLOCKED', t: 3.2 };
+    floater(S.halo.x + 150, S.halo.y - 170, 'AUTO DODGE x3', '#7df9ff');
     SFX.fanfare();
   }
   if (!S.unlocks.twin && S.elapsed >= CONFIG.unlockTwinAt) {
     S.unlocks.twin = true;
-    CONFIG.maxCharges = 6; // Will — six stars, the same moment as the twin throw: she'll need them
-    if (S.halo.charges < 6) S.halo.charges = 6;
-    S.banner = { text: 'TWIN THROW + 6-STAR RACK', t: 2.4 };
+    S.banner = { text: 'TWIN THROW UNLOCKED', t: 3.2 };
+    floater(S.halo.x + 150, S.halo.y - 170, 'TWIN THROW', '#ffd166');
     SFX.fanfare();
   }
   if (S.banner) { S.banner.t -= dtRaw; if (S.banner.t <= 0) S.banner = null; }
@@ -1982,8 +1985,8 @@ function update(dtRaw) {
   }
   // THE WALK triggers the moment the chain reaches x15 (pack 5)
   if (S.walkCd > 0) S.walkCd -= dt;
-  if (S.combo >= 15 && !S.walkBanked && S.walkT <= 0) { S.walkBanked = true; floater(h.x + 60, h.y - 150, 'THE WALK IS BANKED', '#ffd166'); } // ARSENAL — x15 banks the Walk; it fires when the speed run ends, never during it
-  if (S.mode === 'playing' && S.walkBanked && S.elapsed >= 50 && S.walkT <= 0 && S.walkCd <= 0 && S.halo.grounded && S.halo.walkOutT <= 0) { S.walkBanked = false; enterWalk(); }
+  // THE WALK (Will, Jan 1) — no combo gate: survive the speed run and the Walk is hers. It fires itself the moment the run ends.
+  if (S.mode === 'playing' && !S.walkFired && S.elapsed >= 50 && S.walkT <= 0 && S.walkCd <= 0 && S.halo.grounded && S.halo.walkOutT <= 0) { S.walkFired = true; enterWalk(); } // WILL — the Walk fires itself when the speed run ends; then she pulls out the swords
   const scroll = updateHalo(dt);
   const speedNow = scroll * (S.mode === 'overdrive' ? 1.55 : 1);
   S.scroll += speedNow * dt;
@@ -2062,7 +2065,7 @@ function syncMenu() {
 function startGame() {
   const keepMode = 'playing';
   S = newState(keepMode);
-  S.halo.charges = CONFIG.startCharges;
+  CONFIG.maxCharges = 3; S.halo.charges = CONFIG.startCharges; // every run starts on the 3-rack — six is earned at Level 2
   S.bootT = 0.9; S.scanT = 1.15; // her scanner boots and sweeps once as the run begins
   S.spawnTimer = 2.6; // a breath before the first enemy — the walk settles in first
   S.halo.protectT = Math.max(S.halo.protectT, 1.9);
@@ -2793,7 +2796,7 @@ function drawHUD() {
     ctx.fillStyle = hot ? '#ff4757' : (warm ? '#ff9f43' : '#ffd166');
     if (S.comboT < 0.7) ctx.fillStyle = Math.sin(S.time * 14) > 0 ? '#ff2038' : '#ffd166'; // SMALL STUFF — the chain is about to lapse: the bar flashes its warning
     ctx.fillRect(W - 158, 64, 100 * Math.max(0, S.comboT / CONFIG.comboWindow), 4);
-    if (hot) { // x15 triggers THE WALK — the pack-5 special
+    if (S.elapsed >= 42 && S.elapsed < 50 && !S.walkFired && S.walkT <= 0) { // WILL — the Walk nears as the speed run peaks; it fires itself at 50
       ctx.fillStyle = '#ffffff'; ctx.font = '900 11px Arial'; ctx.textAlign = 'right';
       ctx.globalAlpha = 0.65 + Math.sin(S.time * 6) * 0.35;
       ctx.fillText('— THE WALK NEARS —', W - 58, 84);
@@ -2835,7 +2838,7 @@ function drawHUD() {
   }
   if (h.charges < CONFIG.maxCharges) {
     ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(96, 62, 56, 3);
-    ctx.fillStyle = '#ff6b81'; ctx.fillRect(96, 62, 56 * Math.min(1, h.chargeT / CONFIG.swordRecharge), 3);
+    ctx.fillStyle = '#ff6b81'; ctx.fillRect(96, 62, 56 * Math.min(1, h.chargeT / (S.dual ? CONFIG.swordRecharge : CONFIG.l1Recharge)), 3);
   } else {
     ctx.fillStyle = '#ff6b81'; ctx.font = '700 9px Arial'; ctx.fillText('FULL', 96, 66);
   }
@@ -2847,7 +2850,7 @@ function drawHUD() {
       const cx = 104 + i * 20, cy = 73;
       ctx.save(); ctx.translate(cx, cy);
       ctx.beginPath(); ctx.moveTo(-4, -6); ctx.lineTo(6, 0); ctx.lineTo(-4, 6); ctx.closePath();
-      if (i < h.autoCharges) { ctx.fillStyle = '#35c4ff'; ctx.shadowColor = '#35c4ff'; ctx.shadowBlur = 7; ctx.fill(); }
+      if (i < h.autoCharges) { ctx.fillStyle = '#35c4ff'; ctx.shadowColor = '#35c4ff'; ctx.shadowBlur = 7 + 4 * Math.sin(S.time * 6); ctx.fill(); } // stocked auto dodges pulse — she can see them waiting
       else { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.4; ctx.stroke(); }
       ctx.restore();
     }
@@ -3016,7 +3019,7 @@ function drawControls() {
   if (h.charges < CONFIG.maxCharges) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(BTNS.fire.x, BTNS.fire.y, BTNS.fire.r + 5, -Math.PI / 2, -Math.PI / 2 + Math.min(1, h.chargeT / CONFIG.swordRecharge) * Math.PI * 2);
+    ctx.arc(BTNS.fire.x, BTNS.fire.y, BTNS.fire.r + 5, -Math.PI / 2, -Math.PI / 2 + Math.min(1, h.chargeT / (S.dual ? CONFIG.swordRecharge : CONFIG.l1Recharge)) * Math.PI * 2);
     ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; ctx.stroke();
     ctx.restore();
   }
@@ -3106,7 +3109,7 @@ function draw() {
   for (const st of S.streaks) { ctx.globalAlpha = Math.min(1, st.life) * 0.55; ctx.beginPath(); ctx.moveTo(st.x, st.y); ctx.lineTo(st.x + st.len, st.y); ctx.stroke(); }
   ctx.restore();
   // ARSENAL — comic-book callout cards: colored panel, black border, bold black ink, a tilt, a pop
-  const BIGCALLS = ['PERFECT!', 'REFLECTED', 'SENT BACK', 'SPIN REFLECT', 'UNTOUCHABLE +300', 'THE WALK', 'SPIN CUT', 'SHOCKWAVE', 'DOUBLE BLOCK'];
+  const BIGCALLS = ['PERFECT!', 'REFLECTED', 'SENT BACK', 'SPIN REFLECT', 'UNTOUCHABLE +300', 'THE WALK', 'SPIN CUT', 'SHOCKWAVE', 'DOUBLE BLOCK', 'DOUBLE JUMP', 'DOUBLE DODGE', 'AUTO DODGE x3', 'TWIN THROW', 'SIX-STAR RACK'];
   for (const f of S.floaters) {
     const big = BIGCALLS.indexOf(f.text) >= 0;
     ctx.save();
@@ -3205,7 +3208,7 @@ function draw() {
     ctx.fillText('HOW TO PLAY', W / 2, 74);
     ctx.font = '700 14.5px Arial'; ctx.fillStyle = '#cfd2dc';
     ctx.fillText('One hit ends the run. Your sword swings on its own — and her blade never runs out.', W / 2, 112);
-    ctx.fillText('Thrown stars cost charges — 3 in the rack, refilling fast. Spend them smart.', W / 2, 134);
+    ctx.fillText('Thrown stars cost charges — 3 in the rack, 6 in Level 2. Spend them smart.', W / 2, 134);
     ctx.textAlign = 'left';
     const rows = [
       ['W / TAP FIELD', 'Jump — HOLD to float, release to fall. Tap = short hop.'],
@@ -3215,8 +3218,8 @@ function draw() {
       ['SPACE / FIRE', 'Her shuriken. Kills at range and CANCELS enemy stars mid-air.'],
       ['PERFECT', 'Time any move to the last instant: slow motion and combo fuel.'],
       ['COMBO', 'Keep acting and the chain lives. Let it lapse and it banks into score.'],
-      ['UNLOCKS', '10s DOUBLE JUMP \u00B7 20s DODGE x2 \u00B7 30s AUTO DODGE x3 \u00B7 38s TWIN + 6 STARS \u00B7 x15 = THE WALK'],
-      ['TIMING', 'This game is about timing, not button mashing. Timed moves land harder. First Walk = LEVEL 2.'],
+      ['UNLOCKS', '10s JUMP x2 \u00B7 20s DODGE x2 \u00B7 30s AUTO x3 \u00B7 38s TWIN \u00B7 SPEED RUN \u2192 WALK \u2192 L2'],
+      ['TIMING', 'This game is about timing, not button mashing. Every move lands harder when it is timed.'],
       ['SPIN (L2)', 'F / SPIN: both blades out, every star flies back. 20s recharge. For when you are overwhelmed.'],
       ['SCAN (L2)', 'G / SCAN: time crawls, every rack refills fast. 25s recharge. Hit it when everything is empty.'],
       ['OVERDRIVE', 'Distance milestones charge it — a burst of invincible speed.'],
