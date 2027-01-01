@@ -13,6 +13,9 @@
 
   #menuWrap { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 100%; aspect-ratio: 13/6; display: none; z-index: 6; }
   #menuWrap video { width: 100%; height: 100%; display: block; border-radius: 6px; background: #05060f; }
+  #cutWrap { position: absolute; inset: 0; display: none; z-index: 7; }
+  #cutWrap video { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 6px; background: #000; }
+  #cutSkip { position: absolute; right: 12px; bottom: 10px; color: rgba(255,255,255,.8); font: 700 11px Arial, sans-serif; letter-spacing: 1.5px; text-shadow: 0 1px 6px #000; }
   #z7credit { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; color: rgba(235,238,245,.78); font: 700 12.5px Arial, sans-serif; letter-spacing: .6px; text-shadow: 0 1px 6px rgba(0,0,0,.9); z-index: 7; display: none; pointer-events: none; }
   #menuWrap button { position: absolute; left: 11%; width: 28%; top: 51%; height: 13%; background: transparent; border: none; cursor: pointer; padding: 0; }
   #menuWrap #menuHelp { top: 64%; height: 11%; }
@@ -35,6 +38,7 @@
     <button id="menuLab" aria-label="Animation Lab" style="left:auto;right:2.5%;top:auto;bottom:2.5%;width:17%;height:9%;background:rgba(5,5,12,.55);color:#ffd166;font:900 11px Arial;letter-spacing:.12em;border:1px solid rgba(255,209,102,.5);border-radius:6px;">LAB</button>
     <button id="menuSettings" aria-label="Settings" style="left:2.5%;right:auto;top:auto;bottom:2.5%;width:17%;height:9%;background:rgba(5,5,12,.55);color:#7df9ff;font:900 11px Arial;letter-spacing:.12em;border:1px solid rgba(125,249,255,.5);border-radius:6px;">SETTINGS</button>
   </div>
+  <div id="cutWrap"><video id="cutVideo" muted playsinline preload="auto" src="cutscene-l2.mp4"></video><div id="cutSkip">TAP TO SKIP</div></div>
   <div id="devbar">
     <button onclick="devSkip()">+500m</button>
     <button onclick="devOverdrive()">OVERDRIVE</button>
@@ -1000,6 +1004,7 @@ function shieldAbility() {
   SFX.block();
 }
 function pressAction(a) {
+  if (S.drawSceneT > 0.3) { S.drawSceneT = Math.min(S.drawSceneT, 0.3); return; } // THE DRAW — any input skips the cutscene
   if (S.mode === 'title' || S.mode === 'gameover') { startGame(); return; }
   if (S.paused) { S.paused = false; return; }
   if (a === 'up') pressJump();
@@ -1017,6 +1022,7 @@ function canvasPos(ev) {
   return { x: (cx - r.left) * W / r.width, y: (cy - r.top) * H / r.height };
 }
 function handlePress(x, y) {
+  if (S.drawSceneT > 0.3) { S.drawSceneT = Math.min(S.drawSceneT, 0.3); return; } // THE DRAW — a tap skips the cutscene
   if (S.mode === 'lab') {
     const L = S.lab;
     if (L && L.auto) { exitLab(); S.mode = 'howto'; return; } // demo: any tap goes back to HOW TO PLAY
@@ -1430,15 +1436,16 @@ function tryAutoDodge(cause) { // ARSENAL — the lean: fires a beat before a hi
 function onWalkEnd() { // LEVEL 2 — the FIRST power Walk changes her: second sword, pace resets, Level 2 begins
   if (S.dual) return;
   S.dual = true;
-  S.drawSceneT = 2.6; S.drawFlashDone = false; // THE DRAW (Will) — the second sword gets a cutscene: the world slows, letterbox bars close in, the draw plays out slow
-  S.slowmoT = Math.max(S.slowmoT, 2.6);
-  S.halo.protectT = Math.max(S.halo.protectT || 0, 3.6); // nothing touches her during her moment
+  S.cutVideo = cutShow(); S.drawFlashDone = false; // THE DRAW (Will) — his cutscene film plays when loaded; the letterbox draw is the fallback
+  S.drawSceneT = S.cutVideo ? 6.9 : 2.6; S.slowmoT = Math.max(S.slowmoT, S.drawSceneT);
+  S.halo.protectT = Math.max(S.halo.protectT || 0, S.drawSceneT + 1.0); // nothing touches her during her moment
   S.halo.drawT = 0.8; // SECOND DRAW — P0, P1 (held), P2 — at slowmo speed the 0.8s draw becomes a 2.3s reveal
 }
 function armLevel2() { // the scene lands: Level 2 systems arm and the teaching sequence begins
+  cutHide(); // his film (or its fallback) is over either way
   S.btnIntroT = 3.2; // WILL — the two new buttons announce themselves
   S.scanCardShown = false; S.scanCardT = 0; // the scan teaching card arms for this Level 2
-  S.elapsed = 0; S.walkFired = false; // the new pace cycle earns its own Walk
+  S.elapsed = 20; S.walkFired = false; // L2 POLISH (Will) — Level 2 opens at cruise, the Level 1 ramp does not replay; the new cycle still earns its own Walk at 50
   S.spinCd = 0; S.spinCardT = 5.5;
   S.halo.charges = CONFIG.maxCharges; floater(S.halo.x + 60, S.halo.y - 150, 'RED REFILLED', '#ff6b81'); // TWO RACKS (Will) — Level 2 tops the RED rack back up; the 6 diamonds are 3 red attack + 3 white dodge, never one merged rack
 }
@@ -1901,7 +1908,7 @@ function updateOverdrive(dt) {
 function update(dtRaw) {
   const h = S.halo;
   let dt = dtRaw;
-  if (S.drawSceneT > 0) { S.drawSceneT = Math.max(0, S.drawSceneT - dtRaw); if (!S.drawFlashDone && S.halo.drawT <= 0.2 && S.halo.drawT > 0) { S.drawFlashDone = true; S.flashT = Math.max(S.flashT, 0.22); S.shake = Math.max(S.shake, 7); SFX.fanfare(); } if (S.drawSceneT <= 0) armLevel2(); }
+  if (S.drawSceneT > 0) { S.drawSceneT = Math.max(0, S.drawSceneT - dtRaw); if (!S.drawFlashDone && !S.cutVideo && S.halo.drawT <= 0.2 && S.halo.drawT > 0) { S.drawFlashDone = true; S.flashT = Math.max(S.flashT, 0.22); S.shake = Math.max(S.shake, 7); SFX.fanfare(); } if (S.drawSceneT <= 0) armLevel2(); }
   if (S.slowmoT > 0) { S.slowmoT -= dtRaw; dt = dtRaw * 0.35; }
   if (S.hitStop > 0) { S.hitStop -= dtRaw; dt = Math.min(dt, dtRaw * 0.1); }
   if (S.dyingT > 0) { S.dyingT -= dtRaw; if (S.dyingT <= 0) finishDeath(); } // SMALL STUFF — the slow-mo death lands in SIGNAL LOST
@@ -2067,6 +2074,16 @@ function update(dtRaw) {
 const menuWrapEl = document.getElementById('menuWrap');
 const menuVideoEl = document.getElementById('menuVideo');
 let menuShown = null;
+const cutWrapEl = document.getElementById('cutWrap');
+const cutVideoEl = document.getElementById('cutVideo');
+function cutShow() { // returns true only when his film is loaded and playing
+  if (!cutWrapEl || !cutWrapEl.style || !cutVideoEl || typeof cutVideoEl.play !== 'function' || !(cutVideoEl.readyState >= 2)) return false;
+  cutWrapEl.style.display = 'block';
+  try { cutVideoEl.currentTime = 0; const pr = cutVideoEl.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { cutWrapEl.style.display = 'none'; return false; }
+  return true;
+}
+function cutHide() { if (cutWrapEl && cutWrapEl.style) cutWrapEl.style.display = 'none'; if (cutVideoEl && cutVideoEl.pause) { try { cutVideoEl.pause(); } catch (e) {} } }
+if (cutVideoEl && cutVideoEl.addEventListener) cutVideoEl.addEventListener('ended', () => { if (S.drawSceneT > 0.45) S.drawSceneT = 0.45; });
 if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches && menuVideoEl && menuVideoEl.pause) menuVideoEl.autoplay = false;
 window.addEventListener('halo:start', e => { e.preventDefault(); startGame(); });
 window.addEventListener('halo:settings', e => { e.preventDefault(); if (S.mode === 'title') S.mode = 'settings'; });
@@ -3339,7 +3356,7 @@ function draw() {
     ctx.fillText('USE IT WHEN: your racks are empty and the fight is not waiting.', W / 2, py + 106);
     ctx.restore();
   }
-  if (S.drawSceneT > 0 && (S.mode === 'playing' || S.mode === 'overdrive')) { // THE DRAW — letterbox bars close in and the moment gets its title (Will)
+  if (S.drawSceneT > 0 && !S.cutVideo && (S.mode === 'playing' || S.mode === 'overdrive')) { // THE DRAW — letterbox bars close in and the moment gets its title (Will)
     const el = 2.6 - S.drawSceneT;
     const k = Math.min(1, el / 0.35, S.drawSceneT / 0.35);
     ctx.save();
