@@ -43,6 +43,7 @@
 </div>
 <div id="rotate">ROTATE YOUR PHONE<br>Landscape plays best</div>
 <script src="assets7.js"></script>
+<script src="assets8.js"></script>
 <script>
 'use strict';
 // ============================================================
@@ -481,7 +482,7 @@ function newHalo() {
     attackT: 0, recoverT: 0, landT: 0, parryT: 0,
     dodgeT: 0, dodgeCd: 0, shieldT: 0, blockCd: 0, protectT: 0,
     jumpBufferT: 0, stepSide: 0,
-    jumpsUsed: 0, dodgeCharges: 1, dodgeRefillT: 0, autoCharges: 0, autoRefillT: 0, leanT: 0, leanDir: 1, leanX: 0, twinQueue: false, blockHits: 0, blockHoldT: 0, drawT: 0, dwT: 0, spinPhase: 0, spinAir: false, scanCd: 0, // ARSENAL + LEVEL 2
+    jumpsUsed: 0, dodgeCharges: 1, dodgeRefillT: 0, autoCharges: 0, autoRefillT: 0, leanT: 0, leanDir: 1, leanX: 0, twinQueue: false, blockHits: 0, blockHoldT: 0, blockImpactT: 0, drawT: 0, dwT: 0, spinPhase: 0, spinAir: false, scanCd: 0, // ARSENAL + LEVEL 2
     dodgeStartT: -9, shieldStartT: -9, hopCutT: 0, slashAlt: false,
     slamming: false, fireCd: 0, fireT: 0, jumpHeld: false,
     blockRelT: 0, strideT: 0, throwT: 0, throwSpawnT: 0, dblT: 0,
@@ -1159,6 +1160,7 @@ function updateHalo(dt) {
   h.dblT = Math.max(0, h.dblT - dt);
   h.counterT = Math.max(0, h.counterT - dt);
   h.finishT = Math.max(0, h.finishT - dt);
+  h.blockImpactT = Math.max(0, h.blockImpactT - dt); // PACK 8
   h.airFinishT = Math.max(0, h.airFinishT - dt);
   h.slamImpactT = Math.max(0, h.slamImpactT - dt);
   if (h.slamming) h.slamT += dt;
@@ -1528,7 +1530,8 @@ function updateEnemies(dt, scroll) {
         if (e.duelist && startPair(perfect ? 'Parry' : 'Block', e, perfect ? 'parry' : 'block')) { /* SNAP V2 — the clash is choreographed */ }
         else {
           e.dead = true; disintegrate(e, false); startDeath(e, 'cut');
-          if (h.blockHits > 0) h.blockHits--; // LEVEL 2 — one of her two blocks, spent
+          if (h.blockHits > 0) h.blockHits--;
+          h.blockImpactT = 0.18; // PACK 8 — the impact frame shows
           S.hitStop = Math.max(S.hitStop, 0.07); S.slowmoT = Math.max(S.slowmoT, 0.35); // POLISH PASS — the shield crash reads
           h.parryT = 0.14; creditRecharge(1);
           floater(h.x + 30, h.y - 96, 'BLOCKED', '#ff9ff3');
@@ -1604,7 +1607,8 @@ function updateEnemies(dt, scroll) {
     }
     if (Math.abs(dx) < 30 && Math.abs(dy) < 34) {
       if (h.shieldT > 0) {
-        if (h.blockHits > 0) h.blockHits--; // LEVEL 2 — one of her two blocks, spent
+        if (h.blockHits > 0) h.blockHits--;
+        h.blockImpactT = 0.18; // PACK 8 — the impact frame shows
         p.reflected = true; p.vx = 560; h.parryT = 0.14; h.parryStar = true;
         spawnFx(FX.counter, h.x + 44, h.y - 58, 0.22, 96, 1.3); // the gold return arc
         S.slowmoT = Math.max(S.slowmoT, 0.28); // the send-back breathes too
@@ -2463,6 +2467,16 @@ for (const id of DW_IDS) {
   DW[id] = im;
 }
 function dwReady() { return DW_OK >= DW_IDS.length; }
+const DW8_IDS = ['DW-DG1','DW-DG2','DW-DG3','DW-DG4','DW-SD1','DW-SI1','DW-F1','DW-F2','DW-F3','DW-B1','DW-SP9','DW-SP10']; // PACK 8
+let DW8_OK = 0;
+for (const id of DW8_IDS) {
+  const im = new Image();
+  im.onload = () => { DW8_OK++; };
+  im.onerror = () => { console.warn('DW8 frame failed to load:', id); };
+  if (typeof DW8_SRC !== 'undefined' && DW8_SRC[id]) im.src = DW8_SRC[id];
+  DW[id] = im;
+}
+function dw8Ready() { return DW8_OK >= DW8_IDS.length; }
 const DW_SCALE = 134 / 360, DW_PX = 640 * DW_SCALE;
 function drawDW(id, x, groundY, airHip) {
   const img = DW[id];
@@ -2471,6 +2485,7 @@ function drawDW(id, x, groundY, airHip) {
   else ctx.drawImage(img, x + 4 - 320 * DW_SCALE, groundY - 481 * DW_SCALE, DW_PX, DW_PX);
   return true;
 }
+const DW_SPIN8 = ['DW-SP1','DW-SP2','DW-SP3','DW-SP4','DW-SP5','DW-SP6','DW-SP7','DW-SP8'], DW_SPIN10 = ['DW-SP1','DW-SP2','DW-SP9','DW-SP3','DW-SP4','DW-SP5','DW-SP6','DW-SP10','DW-SP7','DW-SP8']; // PACK 8 — the wide blades slot in after SP2 and SP6
 const DW_WALK = ['DW-W1','DW-W2','DW-W3','DW-W4'], DW_RUN = ['DW-R1','DW-R2','DW-R3','DW-R4','DW-R5','DW-R6'], DW_SPRINT = ['DW-S1','DW-S2','DW-S3','DW-S4','DW-S5','DW-S6'];
 const DW_CUTSEQ = ['DW-W1','DW-C1','DW-W2','DW-W3','DW-C2','DW-W4'], DW_CUTMS = [167,200,133,167,200,133];
 function dwCycle(frames, ms) { return frames[Math.floor(S.halo.dwT / ms) % frames.length]; }
@@ -2491,14 +2506,20 @@ function drawDualHalo() { // PACK 7 — returns true when a DW frame owns her po
       if (ph < 1.167) return drawDW('DW-AS' + (1 + Math.floor((ph - 0.367) / 0.067) % 8), h.x, h.y, hipY);
       return drawDW(ph < 1.4 ? 'DW-A3' : 'DW-A4', h.x, h.y, hipY);
     }
-    return drawDW('DW-SP' + (1 + Math.floor(ph / 0.067) % 8), h.x, h.y, 0);
+    const spinSeq = dw8Ready() ? DW_SPIN10 : DW_SPIN8;
+    return drawDW(spinSeq[Math.floor(ph / 0.067) % spinSeq.length], h.x, h.y, 0);
   }
   if (S.pair) { // a live pair owns her — except her Level 2 throw, which is a cut frame
     if (S.pair.solo && S.pair.name === 'Throw') return drawDW(h.throwT > 0.12 ? 'DW-C1' : 'DW-C2', h.x, h.y, 0);
     return false;
   }
+  if (h.blockImpactT > 0) return drawDW('DW-B1', h.x, h.y, 0); // PACK 8 — the block impact, both blades crossed
+  if (h.slamming) return drawDW('DW-SD1', h.x, h.y, hipY); // PACK 8 — the dual slam dive, twin stakes down
+  if (h.slamImpactT > 0) return drawDW('DW-SI1', h.x, h.y, 0); // PACK 8 — the dual slam landing, both tips in the ground
+  if (h.finishT > 0) { const fp = 1 - h.finishT / 0.52; return drawDW(fp < 0.33 ? 'DW-F1' : fp < 0.7 ? 'DW-F2' : 'DW-F3', h.x, h.y, 0); } // PACK 8 — the dual finisher
+  if (h.dodgeT > 0 && h.grounded) { const dp = 1 - h.dodgeT / CONFIG.dodgeTime; return drawDW('DW-DG' + (1 + Math.min(3, Math.floor(dp * 4))), h.x, h.y, 0); } // PACK 8 — the dual roll (ground); air dodges keep the authored roll
   if (h.attackT > 0 || h.recoverT > 0) return drawDW(h.slashAlt ? 'DW-C1' : 'DW-C2', h.x, h.y, 0); // L2 SMOOTHNESS (Will) — her everyday cuts stay in dual-wield art; the two art styles never flicker mid-fight
-  if (h.dodgeT > 0 || h.finishT > 0 || h.counterT > 0 || h.slamImpactT > 0) return false; // authored single-sword beats keep their animation
+  if (h.counterT > 0) return false; // the Ronin counter keeps its authored single-sword beat (no DW frame for it yet)
   if (S.walkT > 0) return drawDW(dwCutFrame(), h.x, h.y, 0); // THE WALK in Level 2 — the Walk cut cycle, both blades
   if (!h.grounded) { // air — entry / float / release frames stand in for rise, hang, fall
     if (h.vy < -150) return drawDW('DW-A1', h.x, h.y, hipY);
