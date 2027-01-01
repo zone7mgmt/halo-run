@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zone7 Arcade — Leaderboard & Comments</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000; color: #f2f2f5; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 6px 2px 18px; }
+  h3 { font-size: 15px; letter-spacing: 2px; color: #ffd166; text-transform: uppercase; margin: 18px 0 8px; }
+  h3:first-child { margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; color: #9a9aa5; font-size: 11px; letter-spacing: 1.5px; padding: 6px 8px; border-bottom: 1px solid #26262c; }
+  td { padding: 7px 8px; border-bottom: 1px solid #17171b; }
+  tr.top1 td { color: #ffd166; font-weight: 700; }
+  .empty { color: #9a9aa5; font-size: 14px; padding: 10px 2px; }
+  .comment { border: 1px solid #26262c; border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; background: #0a0a0c; }
+  .comment .who { color: #35c4ff; font-weight: 700; font-size: 13px; }
+  .comment .when { color: #77777f; font-size: 11px; margin-left: 8px; }
+  .comment .body { margin-top: 4px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word; }
+  label { display: block; font-size: 12px; letter-spacing: 1.5px; color: #9a9aa5; margin: 12px 0 5px; text-transform: uppercase; }
+  input, textarea { width: 100%; background: #0a0a0c; border: 1px solid #33333b; border-radius: 8px; color: #f2f2f5; padding: 10px 12px; font-size: 15px; font-family: inherit; }
+  textarea { min-height: 64px; resize: vertical; }
+  button { margin-top: 12px; width: 100%; background: #ff2e3e; color: #fff; border: 0; border-radius: 8px; padding: 12px; font-size: 15px; font-weight: 800; letter-spacing: 1.5px; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  .msg { margin-top: 10px; font-size: 13px; color: #7df9ff; min-height: 16px; }
+</style>
+</head>
+<body>
+  <h3>&#127942; Top Runners</h3>
+  <div id="scores"><div class="empty">Loading the board&hellip;</div></div>
+
+  <h3>&#128172; Comments</h3>
+  <div id="comments"><div class="empty">Loading comments&hellip;</div></div>
+
+  <h3>Drop a comment</h3>
+  <label for="nm">Your name</label>
+  <input id="nm" maxlength="24" placeholder="Name or handle" autocomplete="off">
+  <label for="bd">Comment</label>
+  <textarea id="bd" maxlength="300" placeholder="Talk your talk — best run, favorite moment, who you're coming for on the board&hellip;"></textarea>
+  <button id="post">POST COMMENT</button>
+  <div class="msg" id="msg"></div>
+
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbwrvL-r4ZPWDqb4kFwyM0qSlvjEHE47LNirCWEdFx3wJAo60Emgh8elsr37W39aQG4/exec';
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function when(ts) { try { var d = new Date(ts); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (e) { return ''; } }
+function loadScores() {
+  fetch(API + '?action=scores').then(function (r) { return r.json(); }).then(function (d) {
+    var box = document.getElementById('scores'); box.innerHTML = '';
+    var rows = (d && d.scores) || [];
+    if (!rows.length) { box.appendChild(el('div', 'empty', 'No runs on the board yet. Set the first score.')); return; }
+    var t = el('table');
+    var head = el('tr');
+    ['#', 'Runner', 'Score', 'Distance'].forEach(function (h) { head.appendChild(el('th', null, h)); });
+    t.appendChild(head);
+    rows.forEach(function (s, i) {
+      var tr = el('tr', i === 0 ? 'top1' : null);
+      tr.appendChild(el('td', null, String(i + 1)));
+      tr.appendChild(el('td', null, s.name || '—'));
+      tr.appendChild(el('td', null, String(s.score)));
+      tr.appendChild(el('td', null, String(s.distance) + 'm'));
+      t.appendChild(tr);
+    });
+    box.appendChild(t);
+  }).catch(function () { document.getElementById('scores').innerHTML = '<div class="empty">Board failed to load — refresh to try again.</div>'; });
+}
+function loadComments() {
+  fetch(API + '?action=comments').then(function (r) { return r.json(); }).then(function (d) {
+    var box = document.getElementById('comments'); box.innerHTML = '';
+    var rows = (d && d.comments) || [];
+    if (!rows.length) { box.appendChild(el('div', 'empty', 'No comments yet. Be the first voice in the arcade.')); return; }
+    rows.forEach(function (c) {
+      var card = el('div', 'comment');
+      var top = el('div');
+      top.appendChild(el('span', 'who', c.name || '—'));
+      top.appendChild(el('span', 'when', when(c.at)));
+      card.appendChild(top);
+      card.appendChild(el('div', 'body', c.body || ''));
+      box.appendChild(card);
+    });
+  }).catch(function () { document.getElementById('comments').innerHTML = '<div class="empty">Comments failed to load — refresh to try again.</div>'; });
+}
+var nm = document.getElementById('nm');
+try { nm.value = localStorage.getItem('z7arcadeName') || ''; } catch (e) {}
+document.getElementById('post').addEventListener('click', function () {
+  var name = nm.value.trim(), body = document.getElementById('bd').value.trim();
+  var msg = document.getElementById('msg');
+  if (!name) { msg.textContent = 'Add your name first.'; return; }
+  if (!body) { msg.textContent = 'Write a comment first.'; return; }
+  var btn = this; btn.disabled = true; msg.textContent = 'Posting…';
+  try { localStorage.setItem('z7arcadeName', name); } catch (e) {}
+  fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'addComment', name: name, body: body }) })
+    .then(function (r) { return r.json(); })
+    .then(function () { document.getElementById('bd').value = ''; msg.textContent = 'Posted. You\u2019re on the wall.'; btn.disabled = false; loadComments(); })
+    .catch(function () { msg.textContent = 'Post failed — try again.'; btn.disabled = false; });
+});
+loadScores(); loadComments();
+</script>
+</body>
+</html>
