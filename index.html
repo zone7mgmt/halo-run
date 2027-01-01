@@ -42,6 +42,7 @@
   </div>
 </div>
 <div id="rotate">ROTATE YOUR PHONE<br>Landscape plays best</div>
+<script src="assets7.js"></script>
 <script>
 'use strict';
 // ============================================================
@@ -68,7 +69,7 @@ const CONFIG = {
     { at: 3500, to: 4300 }, { at: 5000, to: 6000 }
   ],
   odStep: 2000, odSkip: 1000, odChargeTime: 1.2, odSpeed: 1.3,
-  unlockJumpAt: 10, unlockDodgeAt: 20, perfectWindow: 0.25, comboWindow: 2.6,
+  unlockJumpAt: 10, unlockDodgeAt: 20, unlockAutoAt: 30, unlockTwinAt: 38, perfectWindow: 0.25, comboWindow: 2.6,
   aerial: {
     strikeSpeed: 620, windup: 0.9, lockGrace: 1.2,
     bands: [ // distance m -> formation size
@@ -81,12 +82,14 @@ function milestoneFor(idx) {
   const extra = idx - CONFIG.milestones.length + 1;
   return { at: 5000 + extra * CONFIG.odStep, to: 5000 + extra * CONFIG.odStep + CONFIG.odSkip };
 }
-function speedMultiplier(d) { // the four stages drive the world's pace (Will): WALK / JOG / RUN / SPRINT
+function speedMultiplier(d) { // ARSENAL (Will, Jan 1) — WALK / JOG / RUN / the SPEED RUN (30-50s) / cruise. The power Walk never fires during the speed run; it banks and fires when the speed run ends.
   const t = S ? S.elapsed : 0;
-  if (t < 10) return 0.5; // WALK RULING (Will, Jan 1) — Halo ALWAYS starts walking; THE WALK power-up brings the walk back mid-run
-  if (t < 20) return 0.75 + (t - 10) * 0.02;
-  if (t < 30) return 0.98 + (t - 20) * 0.027;
-  return Math.min(1.32 + d / 2600, 2.6);
+  if (S && S.walkT > 0) return 0.5; // while she Walks, the world walks
+  if (t < 10) return 0.5;
+  if (t < 20) return 0.5 + (t - 10) * 0.05;
+  if (t < 30) return 1.0 + (t - 20) * 0.032;
+  if (t < 50) return Math.min(1.32 + (t - 30) * 0.045 + d / 5000, 2.35); // THE SPEED RUN
+  return 1.15; // cruise — the speed run is over; the Walk may fire
 }
 function baseScroll(d) { return 265 * speedMultiplier(d); } // px/s of world flow
 
@@ -422,6 +425,20 @@ function beep(freq, dur, type, vol, slide) {
     osc.start(t); osc.stop(t + dur);
   } catch (e) {}
 }
+let _nzBuf = null;
+function nz(dur, freq, q, vol, slideTo) { // SOUND KIT — filtered noise: whooshes, clangs, shimmers
+  if (!soundOn) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    if (!_nzBuf) { _nzBuf = AC.createBuffer(1, AC.sampleRate * 0.5, AC.sampleRate); const ch = _nzBuf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; }
+    const src = AC.createBufferSource(); src.buffer = _nzBuf;
+    const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    if (slideTo) f.frequency.exponentialRampToValueAtTime(slideTo, AC.currentTime + dur);
+    const g = AC.createGain(); g.gain.setValueAtTime(vol, AC.currentTime); g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+    src.connect(f); f.connect(g); g.connect(AC.destination); src.start(); src.stop(AC.currentTime + dur);
+  } catch (e) {}
+}
 const SFX = {
   jump() { beep(300, 0.14, 'sine', 0.05, 260); },
   land() { beep(140, 0.07, 'sine', 0.035, -60); },
@@ -433,7 +450,15 @@ const SFX = {
   warn() { beep(196, 0.3, 'sawtooth', 0.05, 0); setTimeout(() => beep(196, 0.3, 'sawtooth', 0.05, 0), 180); },
   overdrive() { beep(440, 0.4, 'sawtooth', 0.05, 660); },
   perfect() { beep(990, 0.12, 'sine', 0.05, 220); setTimeout(() => beep(1320, 0.16, 'sine', 0.045, 110), 70); },
-  death() { beep(320, 0.6, 'sawtooth', 0.06, -280); }
+  death() { beep(320, 0.6, 'sawtooth', 0.06, -280); nz(0.5, 300, 0.8, 0.10, 60); },
+  reflect() { beep(1560, 0.14, 'sine', 0.05, 420); setTimeout(() => beep(2090, 0.18, 'sine', 0.04, 160), 55); nz(0.16, 3400, 2, 0.05, 5200); },
+  clang() { beep(1960, 0.07, 'square', 0.04, -700); nz(0.09, 4200, 3, 0.06, 1800); },
+  whoosh() { nz(0.16, 900, 1.1, 0.075, 2600); },
+  fanfare() { beep(523, 0.12, 'square', 0.045, 0); setTimeout(() => beep(784, 0.12, 'square', 0.045, 0), 80); setTimeout(() => beep(1046, 0.22, 'square', 0.05, 120), 160); nz(0.3, 1600, 1, 0.04, 3400); },
+  boom() { beep(98, 0.5, 'sine', 0.09, -40); nz(0.42, 220, 0.7, 0.10, 70); },
+  lean() { nz(0.13, 1500, 1.2, 0.055, 3200); },
+  spin() { nz(0.5, 700, 1.4, 0.08, 3000); beep(660, 0.3, 'sawtooth', 0.03, 660); },
+  scan() { beep(1180, 0.1, 'sine', 0.045, 340); setTimeout(() => beep(1560, 0.14, 'sine', 0.045, 420), 70); nz(0.5, 2400, 1.6, 0.04, 900); }
 };
 
 // ---------- records ----------
@@ -456,7 +481,7 @@ function newHalo() {
     attackT: 0, recoverT: 0, landT: 0, parryT: 0,
     dodgeT: 0, dodgeCd: 0, shieldT: 0, blockCd: 0, protectT: 0,
     jumpBufferT: 0, stepSide: 0,
-    jumpsUsed: 0, dodgeCharges: 1, dodgeRefillT: 0,
+    jumpsUsed: 0, dodgeCharges: 1, dodgeRefillT: 0, autoCharges: 0, autoRefillT: 0, leanT: 0, leanDir: 1, leanX: 0, twinQueue: false, blockHits: 0, blockHoldT: 0, drawT: 0, dwT: 0, spinPhase: 0, spinAir: false, scanCd: 0, // ARSENAL + LEVEL 2
     dodgeStartT: -9, shieldStartT: -9, hopCutT: 0, slashAlt: false,
     slamming: false, fireCd: 0, fireT: 0, jumpHeld: false,
     blockRelT: 0, strideT: 0, throwT: 0, throwSpawnT: 0, dblT: 0,
@@ -473,7 +498,7 @@ function newState(mode) {
     time: 0, distance: 0, score: 0, scroll: 0,
     kills: 0, combo: 0, bestCombo: 0, odKills: 0, odCount: 0,
     elapsed: 0, comboT: 0, comboAt: 0, perfectCd: 0, perfectFlashT: 0, banner: null,
-    unlocks: { jump: false, dodge: false },
+    unlocks: { jump: false, dodge: false, auto: false, twin: false },
     loadT: 0, newRecord: false,
     sceneName: null, scenePrev: null, sceneFade: 1, boltT: 3.5, fx: [],
     lockT: 1.2, lockTarget: null, lockAnim: 0, crackT: 0, bootT: 0, scanT: 0,
@@ -490,6 +515,7 @@ function newState(mode) {
     gust: 0, gustT: 6,
     envName: ENVS[0].name, envFlashT: 0, lastEnv: ENVS[0].name,
     deathCause: null, devUsed: false, paused: false, dyingT: 0, zoomPunchT: 0, trailT: 0, recordRainT: 0, rainSpawnT: 0, mile5: false, mile10: false, streak10: false, streak20: false, streak30: false, // SMALL STUFF (Will, Jan 1)
+    perfectChain: 0, walkBanked: false, dual: false, spinT: 0, spinCd: 0, spinCardT: 0, spinHits: null, streaks: [], bentShown: false, scanPulseT: 0, // ARSENAL + LEVEL 2 (Will, Jan 1)
     stats: { roninEncounters: 0, roninKills: 0, rearCounters: 0, pursuitsSurvived: 0, odExecutions: 0 }
   };
 }
@@ -586,6 +612,8 @@ function triggerPerfect() { // a move timed to the last instant — the game bre
   S.combo++; S.bestCombo = Math.max(S.bestCombo, S.combo); S.comboAt = S.time;
   S.comboT = CONFIG.comboWindow;
   creditRecharge(2);
+  S.perfectChain = (S.perfectChain || 0) + 1; // ARSENAL — chained PERFECTs build to UNTOUCHABLE
+  if (S.perfectChain >= 3) { S.perfectChain = 0; S.score += 300; S.banner = { text: 'UNTOUCHABLE', t: 2.0 }; floater(S.halo.x + 30, S.halo.y - 168, 'UNTOUCHABLE +300', '#ff9ff3'); SFX.fanfare(); }
   floater(S.halo.x + 18, S.halo.y - 126, 'PERFECT!', '#aef7ff');
   beep(1560, 0.12, 'square', 0.04, 240);
 }
@@ -599,7 +627,9 @@ const BTNS = { // split by thumb, the way phones are held (Will): movement left,
   slide: { x: 174,     y: H - 56,  r: 40, label: 'SLIDE' },
   fire:  { x: W - 78,  y: H - 56,  r: 40, label: 'FIRE' },
   dodge: { x: W - 78,  y: H - 150, r: 40, label: 'DODGE' },
-  block: { x: W - 174, y: H - 56,  r: 40, label: 'BLOCK' }
+  block: { x: W - 174, y: H - 56,  r: 40, label: 'BLOCK' },
+  spin:  { x: W - 174, y: H - 150, r: 40, label: 'SPIN' },
+  scan:  { x: 174,     y: H - 150, r: 40, label: 'SCAN' }
 };
 const SOUND_BTN = { x: 8, y: 64, w: 40, h: 30 };
 const PAUSE_BTN = { x: W - 48, y: 8, w: 40, h: 30 };
@@ -658,6 +688,7 @@ function fireProjectile() {
   inputVsPair();
   soloGo('Throw'); // the authored throw beats (Snap V2)
   h.fireCd = 0.42; h.throwT = 0.24; h.throwSpawnT = 0.10; // windup, then release
+  if (S.unlocks.twin) h.twinQueue = true; // ARSENAL — the second full throw chains when this one finishes
 }
 // ============================================================
 // THE WALK (pack 5) — her signature special. At combo x15 she stops
@@ -668,11 +699,12 @@ function fireProjectile() {
 function enterWalk() {
   const h = S.halo;
   S.walkT = 7; S.walkKills = 0;
-  S.combo = 0; S.comboT = 0; // the chain cashes in
+  S.combo = 0; S.comboT = 0; S.perfectChain = 0; // the chain cashes in
   h.walkInT = 0.55; h.walkCutT = 0; h.walkCutIdx = 0; // POLISH PASS — she SETTLES into the Walk, held a beat longer
   S.bootT = Math.max(S.bootT, 0.8); S.scanT = Math.max(S.scanT, 1.0); // her scanner flares
   S.slowmoT = Math.max(S.slowmoT, 1.2); S.hitStop = Math.max(S.hitStop, 0.12); h.protectT = Math.max(h.protectT, 3); // WALK RULING (Will, Jan 1) — UNSTOPPABLE for 3 seconds, frames slowed
   floater(h.x + 70, h.y - 158, 'THE WALK', '#ffd166');
+  SFX.boom();
   S.zoomPunchT = 0.3; // SMALL STUFF — THE WALK punches the camera too
   floater(h.x + 70, h.y - 126, 'UNSTOPPABLE', '#7df9ff'); // WALK RULING — the power-up announces itself
   SFX.perfect();
@@ -680,6 +712,7 @@ function enterWalk() {
 function exitWalk() {
   if (S.walkT <= 0) return;
   S.walkT = 0; S.walkCd = 18;
+  onWalkEnd(); // LEVEL 2 — however the first Walk ends, she changes
   S.halo.walkInT = 0;
   S.halo.walkOutT = 0.3; // WO-01 — she bursts back into the sprint
 }
@@ -712,6 +745,7 @@ function startSoloPair(name) {
   return true;
 }
 function soloGo(name) { // a fresh solo move replaces the current solo track — never a live encounter
+  if (name !== 'Throw' && S && S.halo) S.halo.twinQueue = false; // ARSENAL — any other move cancels the queued second throw
   if (S.pair && S.pair.solo) cancelPair();
   return startSoloPair(name);
 }
@@ -915,6 +949,40 @@ function dodgeAbility() {
   // AFTERIMAGE REMOVAL (Will, Jan 1) — one Halo, no shadow clones (dodge)
   SFX.dodge();
 }
+function pressSpin() { // LEVEL 2 — the overwhelmed button: both blades out, everything comes back
+  const h = S.halo;
+  if (!S.dual || S.spinT > 0 || h.spinCd > 0) return;
+  if (S.mode !== 'playing' && S.mode !== 'overdrive') return;
+  if (S.dyingT > 0 || S.pair) return;
+  S.spinCardT = 0; // the first spin clears the card
+  S.spinT = 1.6; S.spinPhase = 0; S.spinAir = !h.grounded;
+  h.spinCd = 20; // Will — the spin recharges every 20 seconds, for now
+  S.spinHits = new Set();
+  h.slideT = 0;
+  SFX.spin();
+  floater(h.x + 30, h.y - 140, 'SPIN!', '#ff9ff3');
+}
+function updateSpin(dt) {
+  const h = S.halo;
+  if (S.spinT <= 0) return;
+  S.spinT -= dt;
+  S.spinPhase += dt;
+  if (S.spinAir && h.grounded) S.spinAir = false; // touchdown mid-spin: finish on the ground angles, no restart
+  // the spin cuts whoever reaches her — once each per activation
+  for (const e of S.enemies) {
+    if (e.dead || e.paired || S.spinHits.has(e)) continue;
+    const dx = e.x - h.x, dy = Math.abs((e.sky ? e.y + 16 : e.y - 46) - (h.y - 54));
+    if (Math.abs(dx) < 92 && dy < 100) {
+      S.spinHits.add(e);
+      e.dead = true;
+      disintegrate(e, false);
+      startDeath(e, 'cut');
+      S.score += 50;
+      floater(e.x, e.y - 104, 'SPIN CUT', '#ff9ff3');
+    }
+  }
+  if (S.spinT <= 0) S.spinHits = null;
+}
 function shieldAbility() {
   const h = S.halo;
   if ((S.mode !== 'playing' && S.mode !== 'overdrive') || h.blockCd > 0) return;
@@ -923,6 +991,7 @@ function shieldAbility() {
   exitWalk();
   h.shieldT = CONFIG.blockTime; h.blockCd = CONFIG.blockCd;
   h.shieldStartT = S.time;
+  h.blockHits = S.dual ? 2 : 0; h.blockHoldT = S.dual ? 2.5 : 0; // LEVEL 2 — one press blocks TWO enemies automatically: the guard holds until both are spent
   SFX.block();
 }
 function pressAction(a) {
@@ -934,6 +1003,8 @@ function pressAction(a) {
   else if (a === 'dodge') dodgeAbility();
   else if (a === 'block') shieldAbility();
   else if (a === 'fire') fireProjectile();
+  else if (a === 'spin') pressSpin();
+  else if (a === 'scan') pressScan();
 }
 function canvasPos(ev) {
   const r = canvas.getBoundingClientRect();
@@ -959,7 +1030,7 @@ function handlePress(x, y) {
     return;
   }
   if (inRect(PAUSE_BTN, x, y) && (S.mode === 'playing' || S.mode === 'overdrive')) { S.paused = !S.paused; return; }
-  for (const k of ['up', 'down', 'slide', 'dodge', 'block', 'fire']) if (inBtn(BTNS[k], x, y)) { pressAction(k); return; }
+  for (const k of ['up', 'down', 'slide', 'dodge', 'block', 'fire', 'spin', 'scan']) if (inBtn(BTNS[k], x, y)) { pressAction(k); return; }
   if (S.mode === 'settings') {
     if (x >= W / 2 - 170 && x <= W / 2 + 170 && y >= 196 && y <= 248) { musicOn = !musicOn; try { localStorage.setItem('haloMusic', musicOn ? '1' : '0'); } catch (e) {} syncMusic(); return; }
     if (x >= W / 2 - 170 && x <= W / 2 + 170 && y >= 264 && y <= 316) { soundOn = !soundOn; try { localStorage.setItem('haloSound', soundOn ? '1' : '0'); } catch (e) {} return; }
@@ -1028,6 +1099,8 @@ window.addEventListener('keydown', (ev) => {
   else if (c === 'KeyS' || c === 'ArrowDown') pressDrop();
   else if (c === 'KeyA' || c === 'ArrowLeft' || c === 'ShiftLeft' || c === 'ShiftRight' || c === 'KeyL') shieldAbility();
   else if (c === 'KeyD' || c === 'ArrowRight' || c === 'KeyK') dodgeAbility();
+  else if (c === 'KeyF') pressSpin();
+  else if (c === 'KeyG') pressScan();
 });
 
 // ============================================================
@@ -1090,19 +1163,31 @@ function updateHalo(dt) {
   // dodge charges refill one at a time (two once DOUBLE DODGE unlocks)
   const dodgeMax = S.unlocks.dodge ? 2 : 1, refillTime = S.unlocks.dodge ? 4 : CONFIG.dodgeCd;
   if (h.dodgeCharges < dodgeMax) {
-    h.dodgeRefillT += dt;
+    h.dodgeRefillT += rdt(dt);
     if (h.dodgeRefillT >= refillTime) { h.dodgeCharges++; h.dodgeRefillT = 0; }
     h.dodgeCd = Math.max(0, refillTime - h.dodgeRefillT);
   } else h.dodgeCd = 0;
+  // ARSENAL — auto dodges refill like her attacks (faster in Level 2's bent time)
+  if (S.unlocks.auto && h.autoCharges < 3) {
+    h.autoRefillT += rdt(dt);
+    if (h.autoRefillT >= 4) { h.autoCharges++; h.autoRefillT = 0; }
+  }
+  S.scanPulseT = Math.max(0, S.scanPulseT - dt);
+  h.scanCd = Math.max(0, h.scanCd - rdt(dt));
+  h.leanT = Math.max(0, h.leanT - dt);
+  h.leanX = h.leanT > 0 ? h.leanDir * Math.sin((h.leanT / 0.32) * Math.PI) * 20 : 0; // the lean: a fast lateral slip, no rotation, one character
+  h.spinCd = Math.max(0, h.spinCd - rdt(dt));
+  if (h.drawT > 0) h.drawT = Math.max(0, h.drawT - dt);
   const prevShield = h.shieldT;
+  if (S.dual && h.blockHits > 0 && h.shieldT > 0 && h.blockHoldT > 0) { h.blockHoldT -= dt; h.shieldT = Math.max(h.shieldT, 0.2); } // LEVEL 2 — the guard HOLDS for enemy #2 (2.5s cap, then it falls)
   h.shieldT = Math.max(0, h.shieldT - dt);
   if (prevShield > 0 && h.shieldT <= 0) h.blockRelT = 0.15; // guard opens into the release frame
-  h.blockCd = Math.max(0, h.blockCd - dt);
+  h.blockCd = Math.max(0, h.blockCd - rdt(dt)); // LEVEL 2 — block refills faster too
   h.protectT = Math.max(0, h.protectT - dt);
   h.jumpBufferT = Math.max(0, h.jumpBufferT - dt);
   // sword recharge — only while she is NOT attacking
   if (h.charges < CONFIG.maxCharges) { // POLISH PASS — the rack refills on its fast clock no matter what she is doing
-    h.chargeT += dt;
+    h.chargeT += rdt(dt);
     if (h.chargeT >= CONFIG.swordRecharge) { h.charges++; h.chargeT = 0; }
   }
   // movement: grounded she runs in place; airborne is pure physics
@@ -1132,7 +1217,7 @@ function updateHalo(dt) {
       }
       h.landT = 0.13;
       if (!wasSlam) soloGo('Landing'); // the authored touchdown beats (Snap V2)
-      if (wasSlam) { h.slamImpactT = 0.40; h.strideT = 0.67; h.returnBoostT = 0.7; spawnFx(FX.slamfx, h.x + 12, GROUND_Y - 8, 0.32, 140, 2.4); } // impact frame, the pull, rebound, stride out — and she takes her line back
+      if (wasSlam) { h.slamImpactT = 0.40; h.strideT = 0.67; h.returnBoostT = 0.7; spawnFx(FX.slamfx, h.x + 12, GROUND_Y - 8, 0.32, 140, 2.4); if (S.dual) slamShockwave(); } // LEVEL 2 — the slam lands with an area effect: a little early still catches them
       else h.strideT = 0.27; // touchdown crouch, then the stride frame carries her back into the run
       dust(h.x + 4, GROUND_Y, 7);
       spawnFx(FX.petalfx, h.x + 6, GROUND_Y - 12, 0.55, wasSlam ? 120 : 74, 1.5); // SMALL STUFF (Will) — landings kick up cherry petals
@@ -1159,7 +1244,7 @@ function updateHalo(dt) {
     h.walkInT = Math.max(0, h.walkInT - dt);
     if (h.walkCutT > 0) { h.walkCutT -= dt; if (h.walkCutT <= 0) h.walkCutIdx = (h.walkCutIdx + 1) % 4; }
     S.walkT -= dt;
-    if (S.walkT <= 0 || S.walkKills >= 6) { S.walkT = 0; S.walkCd = 18; h.walkOutT = 0.3; }
+    if (S.walkT <= 0 || S.walkKills >= 6) { S.walkT = 0; S.walkCd = 18; h.walkOutT = 0.3; onWalkEnd(); }
     else if (h.grounded && h.walkInT <= 0 && h.walkCutT <= 0.05) h.walkPhase += dt * 4.4;
     if (S.walkT > 0 && h.walkInT <= 0 && h.walkCutT <= 0) {
       for (const e of S.enemies) {
@@ -1211,7 +1296,14 @@ function spawnEnemy() {
     parkX: 620 + Math.random() * 150, sky: false, nearMissed: false,
     duelist, paired: false, recoilT: 0, confusedT: 0
   };
+  if (S.dual && Math.random() < 0.30) { // LEVEL 2 — the CRIMSON FANG: faster, throws in pairs
+    e.fang = true; e.thrower = true; e.runSpeed *= 1.3; e.parkX = 640 + Math.random() * 120;
+  }
   S.enemies.push(e);
+  if (Math.random() < 0.16) { // ARSENAL — they talk when she shows up
+    const lines = ['SHE\'S HERE!', 'CUT HER OFF!', 'GET HER!', 'DON\'T LET HER THROUGH!'];
+    floater(e.x - 30, e.y - 118, lines[Math.floor(Math.random() * lines.length)], '#ffd166');
+  }
 }
 function spawnStar(fromE) {
   S.projectiles.push({
@@ -1298,11 +1390,65 @@ function drawDangerArrows() { // fair warning: a winding-up enemy at the edge ne
   }
 }
 
+function rdt(dt) { // LEVEL 2 — her clocks: a bit faster in dual, twice as fast while time crawls, SIX times fast under the Scanner Pulse
+  if (!S.dual) return dt;
+  if (S.scanPulseT > 0) return dt * 6;
+  return dt * (S.slowmoT > 0 ? 2 : 1.25);
+}
+function pressScan() { // LEVEL 2 — SCANNER PULSE (Will): her scanner activates, time crawls, every rack refills. A refill tool — hers to fire when she needs it
+  const h = S.halo;
+  if (!S.dual || S.scanPulseT > 0 || h.scanCd > 0) return;
+  if (S.mode !== 'playing' && S.mode !== 'overdrive') return;
+  if (S.dyingT > 0) return;
+  S.scanPulseT = 2.2; h.scanCd = 25;
+  S.slowmoT = Math.max(S.slowmoT, 2.2);
+  S.scanT = Math.max(S.scanT, 1.15); S.bootT = Math.max(S.bootT, 0.9); // the scanner flares across the world
+  floater(h.x + 30, h.y - 150, 'SCANNER PULSE — REFILLING', '#7df9ff');
+  SFX.scan();
+}
+function tryAutoDodge(cause) { // ARSENAL — the lean: fires a beat before a hit lands, if a charge is stocked
+  const h = S.halo;
+  if (!S.unlocks.auto || h.autoCharges <= 0) return false;
+  if (S.walkT > 0 || S.pair || S.spinT > 0) return false; // the Walk, the snap and the spin own their beats
+  h.autoCharges--;
+  h.leanT = 0.32; h.leanDir = -h.leanDir;
+  h.protectT = Math.max(h.protectT, 0.42);
+  S.slowmoT = Math.max(S.slowmoT, 0.22);
+  floater(h.x + 26, h.y - 128, 'AUTO DODGE', '#7df9ff');
+  let near = null, nd = 1e9;
+  for (const e of S.enemies) { if (!e.dead) { const dd = Math.abs(e.x - h.x); if (dd < nd) { nd = dd; near = e; } } }
+  if (near && nd < 260) floater(near.x, near.y - 118, "SHE'S FAST!", '#ffd166');
+  SFX.lean();
+  return true;
+}
+function onWalkEnd() { // LEVEL 2 — the FIRST power Walk changes her: second sword, pace resets, Level 2 begins
+  if (S.dual) return;
+  S.dual = true;
+  S.elapsed = 0; S.walkBanked = false;
+  S.halo.drawT = 0.8; // SECOND DRAW — P0, P1 (held), P2
+  S.spinCd = 0; S.spinCardT = 5.5;
+  S.banner = { text: 'LEVEL 2 — DUAL WIELD', t: 2.4 };
+  SFX.fanfare();
+}
+function slamShockwave() {
+  const h = S.halo;
+  for (const e of S.enemies) {
+    if (e.dead || e.sky || e.paired) continue;
+    if (Math.abs(e.x - h.x) < 118) {
+      e.dead = true;
+      disintegrate(e, false);
+      startDeath(e, 'slam');
+      floater(e.x, e.y - 100, 'SHOCKWAVE', '#ffd166');
+    }
+  }
+  SFX.boom();
+}
 function loseHeart(cause) {
   if (S.mode === 'overdrive' || S.mode === 'overdrive-charge') return;
   const h = S.halo;
   if (h.protectT > 0 || h.dodgeT > 0) return;
   if (S.dyingT > 0) return; // SMALL STUFF — already dying; the slow-mo owns the moment
+  if (tryAutoDodge(cause)) return; // ARSENAL — an auto dodge answers before the hit lands
   S.deathCause = cause;
   S.dyingT = 1.0; // SMALL STUFF (Will) — death plays out in slow motion for a full second before SIGNAL LOST
   S.slowmoT = Math.max(S.slowmoT, 1.0);
@@ -1340,7 +1486,8 @@ function updateEnemies(dt, scroll) {
         e.runPhase += dt * 2; // idle shift while parked
         e.throwT -= dt;
         e.aiming = e.throwT < 0.65 && e.throwT > 0;
-        if (e.throwT <= 0) { spawnStar(e); e.throwT = 2.3 + Math.random() * 0.7; e.aiming = false; }
+        if (e.throwT <= 0) { spawnStar(e); if (e.fang) e.burstT = 0.18; e.throwT = 2.3 + Math.random() * 0.7; e.aiming = false; }
+        if (e.burstT > 0) { e.burstT -= dt; if (e.burstT <= 0) spawnStar(e); }
       }
     } else {
       e.x -= (scroll + e.runSpeed) * dt; // he runs AT her while the world flows
@@ -1376,6 +1523,7 @@ function updateEnemies(dt, scroll) {
         if (e.duelist && startPair(perfect ? 'Parry' : 'Block', e, perfect ? 'parry' : 'block')) { /* SNAP V2 — the clash is choreographed */ }
         else {
           e.dead = true; disintegrate(e, false); startDeath(e, 'cut');
+          if (h.blockHits > 0) h.blockHits--; // LEVEL 2 — one of her two blocks, spent
           S.hitStop = Math.max(S.hitStop, 0.07); S.slowmoT = Math.max(S.slowmoT, 0.35); // POLISH PASS — the shield crash reads
           h.parryT = 0.14; creditRecharge(1);
           floater(h.x + 30, h.y - 96, 'BLOCKED', '#ff9ff3');
@@ -1401,6 +1549,12 @@ function updateEnemies(dt, scroll) {
       else floater(e.x, e.y - 104, 'CLEARED', '#7df9ff');
     }
   }
+  if (h.twinQueue && !S.pair && h.throwT <= 0 && (S.mode === 'playing' || S.mode === 'overdrive')) { // ARSENAL TWIN THROW — second full animation, same press, no second charge
+    h.twinQueue = false;
+    soloGo('Throw');
+    h.throwT = 0.24; h.throwSpawnT = 0.10;
+    SFX.whoosh();
+  }
   S.enemies = S.enemies.filter(e => !e.dead || e.sky);
   // projectiles
   for (const p of S.projectiles) {
@@ -1424,6 +1578,15 @@ function updateEnemies(dt, scroll) {
     }
     if (p.x < -30) { p.dead = true; continue; }
     const dx = p.x - h.x, dy = p.y - (h.slideT > 0 ? h.y - 14 : h.y - 54); // sliding drops her line — stars sail clean over her
+    // LEVEL 2 SPIN — while she spins, EVERY star that touches the spin flies back
+    if (S.spinT > 0 && Math.abs(dx) < 96 && Math.abs(dy) < 96) {
+      p.reflected = true; p.vx = 560; h.parryT = 0.14; h.parryStar = true;
+      spawnFx(FX.counter, p.x, p.y, 0.22, 96, 1.3);
+      S.slowmoT = Math.max(S.slowmoT, 0.2);
+      floater(p.x, p.y - 30, 'SPIN REFLECT', '#ff9ff3');
+      SFX.reflect();
+      continue;
+    }
     // THE WALK — charged and untouchable: she cuts incoming stars out
     // of the air mid-stride, long before they reach her (Will)
     if (S.walkT > 0 && dx > -20 && dx < 160 && Math.abs(dy) < 110) {
@@ -1435,6 +1598,7 @@ function updateEnemies(dt, scroll) {
     }
     if (Math.abs(dx) < 30 && Math.abs(dy) < 34) {
       if (h.shieldT > 0) {
+        if (h.blockHits > 0) h.blockHits--; // LEVEL 2 — one of her two blocks, spent
         p.reflected = true; p.vx = 560; h.parryT = 0.14; h.parryStar = true;
         spawnFx(FX.counter, h.x + 44, h.y - 58, 0.22, 96, 1.3); // the gold return arc
         S.slowmoT = Math.max(S.slowmoT, 0.28); // the send-back breathes too
@@ -1442,12 +1606,20 @@ function updateEnemies(dt, scroll) {
         floater(h.x + 26, h.y - 96, 'REFLECTED', '#ff9ff3');
         if (S.time - h.shieldStartT <= CONFIG.perfectWindow) triggerPerfect();
         SFX.deflect();
-      } else if (h.attackT > 0 || h.walkCutT > 0) { // a live slash swats it out of the air — a walk cut counts
-        p.dead = true; h.parryT = 0.12; h.parryStar = false;
-        burst(p.x, p.y, '#ffd166', 7, 150);
-        floater(p.x, p.y - 26, 'DEFLECTED', '#ffe14d');
-        creditRecharge(1);
-        SFX.deflect();
+      } else if (h.attackT > 0 || h.walkCutT > 0) { // ARSENAL SEND-BACK (Will) — sword ready + bubbles stocked: the star goes BACK, in slow motion
+        if (h.charges > 0) {
+          p.reflected = true; p.vx = 560; h.parryT = 0.14; h.parryStar = true;
+          spawnFx(FX.counter, h.x + 44, h.y - 58, 0.22, 96, 1.3); // the gold return arc
+          S.slowmoT = Math.max(S.slowmoT, 0.34); // the send-back breathes
+          floater(h.x + 26, h.y - 96, 'SENT BACK', '#ff9ff3');
+          if (S.time - h.shieldStartT <= CONFIG.perfectWindow) triggerPerfect();
+          SFX.reflect();
+        } else {
+          p.dead = true; h.parryT = 0.12; h.parryStar = false;
+          burst(p.x, p.y, '#ffd166', 7, 150);
+          floater(p.x, p.y - 26, 'DEFLECTED', '#ffe14d');
+          SFX.clang();
+        }
       } else if (h.dodgeT > 0 || h.protectT > 0 || S.mode === 'overdrive') {
         if (!p.nearMissed) {
           p.nearMissed = true; creditRecharge(1);
@@ -1767,7 +1939,20 @@ function update(dtRaw) {
     S.unlocks.dodge = true;
     S.halo.dodgeCharges = 2;
     S.banner = { text: 'DOUBLE DODGE UNLOCKED', t: 2.2 };
-    SFX.overdrive();
+    SFX.fanfare();
+  }
+  if (!S.unlocks.auto && S.elapsed >= CONFIG.unlockAutoAt) {
+    S.unlocks.auto = true;
+    S.halo.autoCharges = 3;
+    S.banner = { text: 'AUTO DODGE x3 UNLOCKED', t: 2.2 };
+    SFX.fanfare();
+  }
+  if (!S.unlocks.twin && S.elapsed >= CONFIG.unlockTwinAt) {
+    S.unlocks.twin = true;
+    CONFIG.maxCharges = 6; // Will — six stars, the same moment as the twin throw: she'll need them
+    if (S.halo.charges < 6) S.halo.charges = 6;
+    S.banner = { text: 'TWIN THROW + 6-STAR RACK', t: 2.4 };
+    SFX.fanfare();
   }
   if (S.banner) { S.banner.t -= dtRaw; if (S.banner.t <= 0) S.banner = null; }
   S.perfectCd = Math.max(0, S.perfectCd - dtRaw);
@@ -1784,7 +1969,7 @@ function update(dtRaw) {
     S.comboT -= dt;
     if (S.comboT <= 0) {
       if (S.combo > 1) { S.score += S.combo * 10; floater(h.x + 30, h.y - 110, 'COMBO BANKED +' + (S.combo * 10), '#ffe14d'); }
-      S.combo = 0;
+      S.combo = 0; S.perfectChain = 0; // the chain broke — UNTOUCHABLE resets
     }
   }
   // locomotion stages (Will): WALK 0-10s, JOG 10-20s, RUN 20-30s, SPRINT 30s+
@@ -1797,7 +1982,8 @@ function update(dtRaw) {
   }
   // THE WALK triggers the moment the chain reaches x15 (pack 5)
   if (S.walkCd > 0) S.walkCd -= dt;
-  if (S.mode === 'playing' && S.walkT <= 0 && S.walkCd <= 0 && S.combo >= 15 && S.halo.grounded && S.halo.walkOutT <= 0) enterWalk();
+  if (S.combo >= 15 && !S.walkBanked && S.walkT <= 0) { S.walkBanked = true; floater(h.x + 60, h.y - 150, 'THE WALK IS BANKED', '#ffd166'); } // ARSENAL — x15 banks the Walk; it fires when the speed run ends, never during it
+  if (S.mode === 'playing' && S.walkBanked && S.elapsed >= 50 && S.walkT <= 0 && S.walkCd <= 0 && S.halo.grounded && S.halo.walkOutT <= 0) { S.walkBanked = false; enterWalk(); }
   const scroll = updateHalo(dt);
   const speedNow = scroll * (S.mode === 'overdrive' ? 1.55 : 1);
   S.scroll += speedNow * dt;
@@ -1814,6 +2000,15 @@ function update(dtRaw) {
   for (const p of S.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 130 * dt; p.life -= dt; }
   S.particles = S.particles.filter(p => p.life > 0);
   if (trackToastT > 0 && musicStarted) trackToastT -= dt;
+  S.halo.dwT += dt * 1000; // PACK 7 — DW cycles run on elapsed milliseconds (pack spec)
+  updateSpin(dt); // LEVEL 2
+  if (S.spinCardT > 0) S.spinCardT = Math.max(0, S.spinCardT - dt);
+  // ARSENAL — sprint wind: at speed-run pace the petals stream sideways
+  if ((S.mode === 'playing' || S.mode === 'overdrive') && S.elapsed >= 30 && S.elapsed < 50 && Math.random() < 0.5) {
+    S.streaks.push({ x: W + 20, y: 30 + Math.random() * (GROUND_Y - 60), len: 26 + Math.random() * 40, life: 1 });
+  }
+  for (const st of S.streaks) { st.x -= (baseScroll(S.distance) * 2.3 + 300) * dt; st.life -= dt * 0.7; }
+  S.streaks = S.streaks.filter(st => st.life > 0 && st.x > -80);
   for (const f of S.floaters) { f.y -= 34 * dt; f.life -= dt * 0.8; }
   S.floaters = S.floaters.filter(f => f.life > 0);
   for (const r of S.ripples) { r.r += 260 * dt; r.life -= dt; }
@@ -2234,6 +2429,73 @@ function drawHaloRings(x, y) {
     ctx.restore();
   }
 }
+// ============================================================
+// PACK 7 — DUAL WIELD (Will, Jan 1): 42 frames, ONE global scale.
+// DW-00's ~360px standing silhouette matches her 134px game height.
+// Ground anchor (320,481); air anchor (320,320) at the hip — the
+// world hip position is preserved when the anchor changes.
+// If the pack fails to load, dual mode keeps single-sword art.
+// ============================================================
+const DW_IDS = ['DW-00','DW-P0','DW-P1','DW-P2','DW-W1','DW-W2','DW-W3','DW-W4','DW-C1','DW-C2','DW-R1','DW-R2','DW-R3','DW-R4','DW-R5','DW-R6','DW-S1','DW-S2','DW-S3','DW-S4','DW-S5','DW-S6','DW-SP1','DW-SP2','DW-SP3','DW-SP4','DW-SP5','DW-SP6','DW-SP7','DW-SP8','DW-A1','DW-A2','DW-A3','DW-A4','DW-AS1','DW-AS2','DW-AS3','DW-AS4','DW-AS5','DW-AS6','DW-AS7','DW-AS8'];
+const DW = {}; let DW_OK = 0;
+for (const id of DW_IDS) {
+  const im = new Image();
+  im.onload = () => { DW_OK++; };
+  im.onerror = () => { console.warn('DW frame failed to load:', id); };
+  if (typeof DW_SRC !== 'undefined' && DW_SRC[id]) im.src = DW_SRC[id];
+  DW[id] = im;
+}
+function dwReady() { return DW_OK >= DW_IDS.length; }
+const DW_SCALE = 134 / 360, DW_PX = 640 * DW_SCALE;
+function drawDW(id, x, groundY, airHip) {
+  const img = DW[id];
+  if (!img || !img.complete || !img.naturalWidth) return false;
+  if (airHip) ctx.drawImage(img, x + 4 - 320 * DW_SCALE, airHip - 320 * DW_SCALE, DW_PX, DW_PX);
+  else ctx.drawImage(img, x + 4 - 320 * DW_SCALE, groundY - 481 * DW_SCALE, DW_PX, DW_PX);
+  return true;
+}
+const DW_WALK = ['DW-W1','DW-W2','DW-W3','DW-W4'], DW_RUN = ['DW-R1','DW-R2','DW-R3','DW-R4','DW-R5','DW-R6'], DW_SPRINT = ['DW-S1','DW-S2','DW-S3','DW-S4','DW-S5','DW-S6'];
+const DW_CUTSEQ = ['DW-W1','DW-C1','DW-W2','DW-W3','DW-C2','DW-W4'], DW_CUTMS = [167,200,133,167,200,133];
+function dwCycle(frames, ms) { return frames[Math.floor(S.halo.dwT / ms) % frames.length]; }
+function dwCutFrame() { let t = S.halo.dwT % 1000, acc = 0; for (let i = 0; i < 6; i++) { acc += DW_CUTMS[i]; if (t < acc) return DW_CUTSEQ[i]; } return 'DW-W1'; }
+function drawDualHalo() { // PACK 7 — returns true when a DW frame owns her pose
+  const h = S.halo;
+  if (!S.dual || !dwReady()) return false;
+  const hipY = h.y - 60; // her hip rides 161 frame-pixels above the ground anchor
+  if (h.drawT > 0) { // SECOND DRAW — P0, then P1 held on the moment, then P2 (pack timings)
+    const el = 0.8 - h.drawT;
+    return drawDW(el < 0.2 ? 'DW-P0' : el < 0.6 ? 'DW-P1' : 'DW-P2', h.x, h.y, 0);
+  }
+  if (S.spinT > 0) { // THE SPIN — ground: SP cycle. Air: entry, AS cycle, release. Touchdown converts at the matching angle, no restart
+    const ph = S.spinPhase;
+    if (S.spinAir && !h.grounded) {
+      if (ph < 0.2) return drawDW('DW-A1', h.x, h.y, hipY);
+      if (ph < 0.367) return drawDW('DW-A2', h.x, h.y, hipY);
+      if (ph < 1.167) return drawDW('DW-AS' + (1 + Math.floor((ph - 0.367) / 0.067) % 8), h.x, h.y, hipY);
+      return drawDW(ph < 1.4 ? 'DW-A3' : 'DW-A4', h.x, h.y, hipY);
+    }
+    return drawDW('DW-SP' + (1 + Math.floor(ph / 0.067) % 8), h.x, h.y, 0);
+  }
+  if (S.pair) { // a live pair owns her — except her Level 2 throw, which is a cut frame
+    if (S.pair.solo && S.pair.name === 'Throw') return drawDW(h.throwT > 0.12 ? 'DW-C1' : 'DW-C2', h.x, h.y, 0);
+    return false;
+  }
+  if (h.dodgeT > 0 || h.attackT > 0 || h.recoverT > 0 || h.finishT > 0 || h.counterT > 0 || h.slamImpactT > 0) return false; // authored single-sword beats keep their animation
+  if (S.walkT > 0) return drawDW(dwCutFrame(), h.x, h.y, 0); // THE WALK in Level 2 — the Walk cut cycle, both blades
+  if (!h.grounded) { // air — entry / float / release frames stand in for rise, hang, fall
+    if (h.vy < -150) return drawDW('DW-A1', h.x, h.y, hipY);
+    if (h.vy > 200) return drawDW('DW-A3', h.x, h.y, hipY);
+    return drawDW('DW-A2', h.x, h.y, hipY);
+  }
+  if (h.landT > 0) return drawDW('DW-A4', h.x, h.y, 0);
+  if (h.slideT > 0 || h.shieldT > 0) return drawDW('DW-00', h.x, h.y, 0); // the low Ready crouch covers slide and guard
+  const t = S.elapsed; // locomotion loops by stage (pack spec: Walk / Run / Sprint by speed)
+  if (t < 10) return drawDW(dwCycle(DW_WALK, 200), h.x, h.y, 0);
+  if (t < 20) return drawDW(dwCycle(DW_RUN, 130), h.x, h.y, 0);
+  if (t < 30) return drawDW(dwCycle(DW_RUN, 100), h.x, h.y, 0);
+  if (t < 50) return drawDW(dwCycle(DW_SPRINT, 67), h.x, h.y, 0);
+  return drawDW(dwCycle(DW_RUN, 100), h.x, h.y, 0);
+}
 function drawHalo() {
   const h = S.halo;
   if (S.mode === 'gameover') return; // dissolved into pixels already
@@ -2267,7 +2529,8 @@ function drawHalo() {
   // POSE LADDER — transitions first, then the run cycle underneath it all
   let drew = false;
   const air = !h.grounded;
-  if (S.pair) drew = drawPairHalo(); // SNAP V2 — a live pair owns her pose outright
+  if (!drew) drew = drawDualHalo(); // PACK 7 — in Level 2 the dual frames own her movement, the spin and the second draw
+  if (!drew && S.pair) drew = drawPairHalo(); // SNAP V2 — a live pair owns her pose outright
   if (!drew && h.dodgeT > 0) { // ground: six beats. air: the vault — arch, flip, dive, open
     const dp = 1 - h.dodgeT / CONFIG.dodgeTime;
     if (air) {
@@ -2522,6 +2785,9 @@ function drawHUD() {
     ctx.font = '900 ' + (hot ? 21 : 16) + 'px Arial'; ctx.textAlign = 'right';
     if (hot) { ctx.shadowColor = '#ff2038'; ctx.shadowBlur = 13; }
     ctx.fillText('COMBO x' + S.combo, 0, 0);
+    const rank = S.combo >= 14 ? 'S' : S.combo >= 11 ? 'A' : S.combo >= 8 ? 'B' : S.combo >= 5 ? 'C' : 'D'; // ARSENAL — the chain has a grade
+    ctx.fillStyle = rank === 'S' ? '#ff9ff3' : '#e8e9ee'; ctx.font = '900 15px Arial'; ctx.textAlign = 'left';
+    ctx.fillText(rank, 8, 1);
     ctx.restore();
     ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.fillRect(W - 158, 64, 100, 4);
     ctx.fillStyle = hot ? '#ff4757' : (warm ? '#ff9f43' : '#ffd166');
@@ -2573,6 +2839,34 @@ function drawHUD() {
   } else {
     ctx.fillStyle = '#ff6b81'; ctx.font = '700 9px Arial'; ctx.fillText('FULL', 96, 66);
   }
+  // ARSENAL — auto dodge pips (cyan chevrons under the rack)
+  if (S.unlocks.auto) {
+    ctx.fillStyle = '#9a9aa8'; ctx.font = '700 10px Arial'; ctx.textAlign = 'left';
+    ctx.fillText('AUTO', 54, 78);
+    for (let i = 0; i < 3; i++) {
+      const cx = 104 + i * 20, cy = 73;
+      ctx.save(); ctx.translate(cx, cy);
+      ctx.beginPath(); ctx.moveTo(-4, -6); ctx.lineTo(6, 0); ctx.lineTo(-4, 6); ctx.closePath();
+      if (i < h.autoCharges) { ctx.fillStyle = '#35c4ff'; ctx.shadowColor = '#35c4ff'; ctx.shadowBlur = 7; ctx.fill(); }
+      else { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.4; ctx.stroke(); }
+      ctx.restore();
+    }
+    // LEVEL 2 — spin pip: gold diamond, ready or counting down
+    if (S.dual) {
+      ctx.fillStyle = '#9a9aa8'; ctx.font = '700 10px Arial'; ctx.fillText('SPIN', 54, 96);
+      ctx.save(); ctx.translate(104, 91); ctx.rotate(Math.PI / 4);
+      if (h.spinCd <= 0) { ctx.fillStyle = '#ffd166'; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 8; ctx.fillRect(-5, -5, 10, 10); }
+      else { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.4; ctx.strokeRect(-5, -5, 10, 10); }
+      ctx.restore();
+      if (h.spinCd > 0) { ctx.fillStyle = '#ffd166'; ctx.font = '700 10px Arial'; ctx.fillText(Math.ceil(h.spinCd) + 's', 116, 95); }
+      ctx.fillStyle = '#9a9aa8'; ctx.font = '700 10px Arial'; ctx.fillText('SCAN', 54, 114);
+      ctx.save(); ctx.translate(104, 109); ctx.rotate(Math.PI / 4);
+      if (h.scanCd <= 0) { ctx.fillStyle = '#35c4ff'; ctx.shadowColor = '#35c4ff'; ctx.shadowBlur = 8; ctx.fillRect(-5, -5, 10, 10); }
+      else { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.4; ctx.strokeRect(-5, -5, 10, 10); }
+      ctx.restore();
+      if (h.scanCd > 0) { ctx.fillStyle = '#35c4ff'; ctx.font = '700 10px Arial'; ctx.fillText(Math.ceil(h.scanCd) + 's', 116, 113); }
+    }
+  }
   // environment chapter card
   if (S.envFlashT > 0) {
     const a = Math.min(1, S.envFlashT);
@@ -2616,7 +2910,9 @@ function drawControls() {
     { b: BTNS.slide, color: '#40f6ff', cd: h.slideCd, cdMax: 0.95, kind: 'slide' },
     { b: BTNS.dodge, color: '#40f6ff', cd: h.dodgeCd, cdMax: S.unlocks.dodge ? 8 : CONFIG.dodgeCd, kind: 'dodge' },
     { b: BTNS.block, color: '#ff334c', cd: h.blockCd, cdMax: CONFIG.blockCd, kind: 'block' },
-    { b: BTNS.fire, color: '#ffd166', cd: h.fireCd, cdMax: 0.42, kind: 'fire' }
+    { b: BTNS.fire, color: '#ffd166', cd: h.fireCd, cdMax: 0.42, kind: 'fire' },
+    ...(S.dual ? [{ b: BTNS.spin, color: '#ff9ff3', cd: h.spinCd, cdMax: 20, kind: 'spin' }] : []),
+    ...(S.dual ? [{ b: BTNS.scan, color: '#35c4ff', cd: h.scanCd, cdMax: 25, kind: 'scan' }] : [])
   ];
   for (const d of defs) {
     const b = d.b;
@@ -2675,6 +2971,16 @@ function drawControls() {
       }
       ctx.save(); ctx.fillStyle = 'rgba(5,5,12,.9)';
       ctx.beginPath(); ctx.arc(b.x, b.y - 3, 3, 0, 7); ctx.fill(); ctx.restore();
+    } else if (d.kind === 'scan') { // the scanner — a reticle with crosshair ticks
+      ctx.save(); ctx.translate(b.x, b.y - 3);
+      ctx.lineWidth = 2.4; ctx.strokeStyle = ctx.fillStyle;
+      ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -17); ctx.lineTo(0, -8); ctx.moveTo(0, 8); ctx.lineTo(0, 17); ctx.moveTo(-17, 0); ctx.lineTo(-8, 0); ctx.moveTo(8, 0); ctx.lineTo(17, 0); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, 7); ctx.fill(); ctx.restore();
+    } else if (d.kind === 'spin') { // the spin — two blades chasing each other around
+      ctx.save(); ctx.translate(b.x, b.y - 3); ctx.rotate(S.time * 2.4);
+      for (let i = 0; i < 2; i++) { ctx.save(); ctx.rotate(i * Math.PI); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(3.5, -4); ctx.lineTo(2.2, -15); ctx.lineTo(8.5, -5); ctx.closePath(); ctx.fill(); ctx.restore(); }
+      ctx.restore();
     } else if (d.kind === 'block') { // filled shield, cut chevron
       ctx.beginPath();
       ctx.moveTo(b.x, b.y - 14); ctx.lineTo(b.x + 11, b.y - 9); ctx.lineTo(b.x + 11, b.y + 2);
@@ -2746,11 +3052,19 @@ function draw() {
   if (S.mode === 'lab') { drawLabStage(); ctx.restore(); return; }
   if (S.pursuit && S.pursuit.ronin && !S.pursuit.ronin.dead) drawRonin(S.pursuit.ronin);
   for (const e of S.enemies) if (!e.dead) drawEnemy(e);
+  for (const e of S.enemies) { // LEVEL 2 — the Crimson Fang wears his color: a lit sash over the armor
+    if (e.dead || !e.fang || e.sky) continue;
+    ctx.save(); ctx.translate(e.x, e.y - 60); ctx.rotate(0.45);
+    ctx.fillStyle = '#ff2038'; ctx.shadowColor = '#ff2038'; ctx.shadowBlur = 9;
+    ctx.fillRect(-17, -4, 34, 8); ctx.restore();
+  }
   drawDying();
   for (const p of S.projectiles) if (!p.dead) drawProjectile(p);
   for (const s of S.shots) if (!s.dead) drawShot(s);
   // AFTERIMAGE REMOVAL (Will, Jan 1) — ghost-clone rendering removed; she is one character
+  ctx.save(); if (S.halo.leanX) ctx.translate(S.halo.leanX, 0); // ARSENAL — the auto-dodge lean shifts her whole figure, one character, no rotation
   drawHalo();
+  ctx.restore();
   drawFx();
   drawDangerArrows(); // SMALL STUFF — fair-warning arrows for winding-up enemies
   drawScannerFx();
@@ -2787,11 +3101,34 @@ function draw() {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, 64, 0, 7); ctx.fill();
     ctx.restore();
   }
+  // sprint wind streaks (behind the callouts)
+  ctx.save(); ctx.strokeStyle = 'rgba(255,214,232,.4)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  for (const st of S.streaks) { ctx.globalAlpha = Math.min(1, st.life) * 0.55; ctx.beginPath(); ctx.moveTo(st.x, st.y); ctx.lineTo(st.x + st.len, st.y); ctx.stroke(); }
+  ctx.restore();
+  // ARSENAL — comic-book callout cards: colored panel, black border, bold black ink, a tilt, a pop
+  const BIGCALLS = ['PERFECT!', 'REFLECTED', 'SENT BACK', 'SPIN REFLECT', 'UNTOUCHABLE +300', 'THE WALK', 'SPIN CUT', 'SHOCKWAVE', 'DOUBLE BLOCK'];
   for (const f of S.floaters) {
-    ctx.save(); ctx.globalAlpha = Math.min(1, f.life * 1.6);
-    ctx.fillStyle = f.color; ctx.font = '900 14px Arial'; ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 4;
-    ctx.fillText(f.text, f.x, f.y);
+    const big = BIGCALLS.indexOf(f.text) >= 0;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, f.life * 1.7);
+    ctx.translate(f.x, f.y);
+    const hsh = ((f.x * 7 + f.y * 13) % 10 - 5) * 0.011; // a deterministic little tilt per card
+    ctx.rotate(hsh);
+    const pop = big ? Math.min(1.25, 1 + f.life * 0.3) : Math.min(1.12, 1 + f.life * 0.14);
+    ctx.scale(pop, pop);
+    ctx.font = '900 ' + (big ? 16 : 12.5) + 'px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(f.text).width + (big ? 22 : 16), th = big ? 27 : 21;
+    if (big) { // starburst behind the big calls
+      ctx.beginPath();
+      const spikes = 12, R1 = tw * 0.72, R2 = tw * 0.58;
+      for (let i = 0; i < spikes * 2; i++) { const a = (i / (spikes * 2)) * Math.PI * 2, r = i % 2 ? R2 : R1; const px = Math.cos(a) * r, py = Math.sin(a) * r * 0.42; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+      ctx.closePath(); ctx.fillStyle = f.color; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#0a0a0c'; ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.roundRect(-tw / 2, -th / 2, tw, th, 5);
+      ctx.fillStyle = f.color; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#0a0a0c'; ctx.stroke();
+    }
+    ctx.fillStyle = '#0a0a0c';
+    ctx.fillText(f.text, 0, 1);
     ctx.restore();
   }
   drawCinematic();
@@ -2878,12 +3215,15 @@ function draw() {
       ['SPACE / FIRE', 'Her shuriken. Kills at range and CANCELS enemy stars mid-air.'],
       ['PERFECT', 'Time any move to the last instant: slow motion and combo fuel.'],
       ['COMBO', 'Keep acting and the chain lives. Let it lapse and it banks into score.'],
-      ['UNLOCKS', '10 seconds: DOUBLE JUMP.   20 seconds: DOUBLE DODGE.'],
+      ['UNLOCKS', '10s DOUBLE JUMP \u00B7 20s DOUBLE DODGE \u00B7 30s AUTO DODGE x3 \u00B7 38s TWIN THROW + 6 STARS \u00B7 bank x15, survive the SPEED RUN: THE WALK \u00B7 first Walk = LEVEL 2.'],
+      ['TIMING', 'This game is about timing, not button mashing. Every move lands harder when it is timed.'],
+      ['SPIN (L2)', 'F / SPIN button: both blades out, every star flies back. 20s recharge. Use it when you are out of auto dodges, out of stars, and overwhelmed.'],
+      ['SCAN (L2)', 'G / SCAN button: her scanner fires — time crawls and EVERY rack refills fast. 25s recharge. The refill tool: hit it when everything is empty.'],
       ['OVERDRIVE', 'Distance milestones charge it — a burst of invincible speed.'],
       ['THE RONIN', 'He hunts you down the path. Jump his sweep, dodge it, or cut him.']
     ];
     const THUMBS = { 0: ['Jump', 3], 1: ['Slam', 4], 2: ['Block', 4], 3: ['Roll', 4], 4: ['Throw', 3], 6: ['The Walk', 4] }; // SETTINGS PASS — her real frames beside the moves they teach
-    let ry = 178;
+    let ry = 172;
     for (let i = 0; i < rows.length; i++) {
       const [k, v] = rows[i];
       ctx.fillStyle = '#7df9ff'; ctx.font = '900 13.5px Arial';
@@ -2892,12 +3232,27 @@ function draw() {
       ctx.fillText(v, 268, ry);
       const th = THUMBS[i];
       if (th && ROUTES[th[0]] && ROUTES[th[0]].f[th[1]]) { const fr = ROUTES[th[0]].f[th[1]]; drawPose(LAB[fr[0]], 0.5, 56, ry + 3, 40, {}); }
-      ry += 27;
+      ry += 22;
     }
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffe14d'; ctx.font = '900 15px Arial';
     drawMenuButton(W / 2 - 110, 452, 220, 34, '#ffd166', '▶ WATCH THE MOVES');
     if (Math.sin(S.time * 4) > -0.3) ctx.fillText('TAP ANYWHERE TO GO BACK', W / 2, 524);
+  }
+  if (S.spinCardT > 0 && (S.mode === 'playing' || S.mode === 'overdrive')) { // LEVEL 2 — the SPIN card: what it is, and when it's FOR (Will)
+    const a = Math.min(1, S.spinCardT / 0.8);
+    ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center';
+    const pw = 520, ph = 128, px = W / 2 - pw / 2, py = 92;
+    ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 14);
+    ctx.fillStyle = 'rgba(5,5,12,.88)'; ctx.fill(); ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#ffd166'; ctx.font = '900 19px Arial';
+    ctx.fillText('NEW MOVE — SPIN  (F / SPIN BUTTON)', W / 2, py + 32);
+    ctx.fillStyle = '#f2f2f5'; ctx.font = '700 14px Arial';
+    ctx.fillText('She spins both blades — every star that touches the spin flies back at them,', W / 2, py + 60);
+    ctx.fillText('and anything that reaches her gets cut. One spin, then a 20-second recharge.', W / 2, py + 80);
+    ctx.fillStyle = '#7df9ff';
+    ctx.fillText('USE IT WHEN: you are OUT of auto dodges, OUT of stars, and they are all on you at once.', W / 2, py + 106);
+    ctx.restore();
   }
   if (trackToastT > 0 && MUSIC && musicStarted && (S.mode === 'playing' || S.mode === 'overdrive')) { // the beat gets its credit
     const label = '\u266A ' + PLAYLIST[trackIdx].n + ' \u2014 PROD. WILL CELLUS';
