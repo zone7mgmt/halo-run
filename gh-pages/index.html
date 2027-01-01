@@ -536,7 +536,8 @@ function dust(x, y, n) {
     S.particles.push({ x: x + (Math.random() - 0.5) * 22, y: y - 1, vx: -40 - Math.random() * 90, vy: -14 - Math.random() * 36, life: 0.34 + Math.random() * 0.2, max: 0.55, color: '#cbb7d9', size: 2 + Math.random() * 2.6 });
 }
 function ripple(x, y, color) { S.ripples.push({ x, y, r: 8, life: 0.35, color }); }
-function floater(x, y, text, color) { S.floaters.push({ x, y, text, color, life: 1 }); }
+const BIGCALLS_SET = ['PERFECT!', 'REFLECTED', 'SENT BACK', 'SPIN REFLECT', 'UNTOUCHABLE +300', 'THE WALK', 'SPIN CUT', 'SHOCKWAVE', 'DOUBLE BLOCK', 'DOUBLE JUMP', 'DOUBLE DODGE', 'AUTO DODGE x3', 'TWIN THROW', 'SIX-STAR RACK'];
+function floater(x, y, text, color) { const big = BIGCALLS_SET.indexOf(text) >= 0; if (big) { for (const f of S.floaters) if (f.big) f.y -= 38; y -= 58; } S.floaters.push({ x, y, text, color, life: 1, big }); }
 function disintegrate(e, byOverdrive) {
   burst(e.x, e.y - 34, '#ff4757', 14, 210);
   burst(e.x, e.y - 34, '#f1f2f6', 6, 140);
@@ -624,15 +625,14 @@ function triggerPerfect() { // a move timed to the last instant — the game bre
 // ============================================================
 // INPUT — four buttons: JUMP / DROP / DODGE / BLOCK
 // ============================================================
-const BTNS = { // split by thumb, the way phones are held (Will): movement left, actions right
-  up:    { x: 78,      y: H - 150, r: 40, label: 'JUMP' },
-  down:  { x: 78,      y: H - 56,  r: 40, label: 'SLAM' },
-  slide: { x: 174,     y: H - 56,  r: 40, label: 'SLIDE' },
-  fire:  { x: W - 78,  y: H - 56,  r: 40, label: 'FIRE' },
-  dodge: { x: W - 78,  y: H - 150, r: 40, label: 'DODGE' },
-  block: { x: W - 174, y: H - 56,  r: 40, label: 'BLOCK' },
-  spin:  { x: W - 174, y: H - 150, r: 40, label: 'SPIN' },
-  scan:  { x: 174,     y: H - 150, r: 40, label: 'SCAN' }
+const BTNS = { // ONE horizontal row along the bottom (Will, Jan 1): movement left, actions right, no stacked pairs, no SLIDE button (DOWN on the ground IS the slide)
+  up:    { x: 62,      y: H - 56, r: 40, label: 'JUMP' },
+  down:  { x: 158,     y: H - 56, r: 40, label: 'SLAM' },
+  scan:  { x: 254,     y: H - 56, r: 40, label: 'SCAN' },
+  fire:  { x: W - 62,  y: H - 56, r: 40, label: 'FIRE' },
+  dodge: { x: W - 158, y: H - 56, r: 40, label: 'DODGE' },
+  block: { x: W - 254, y: H - 56, r: 40, label: 'BLOCK' },
+  spin:  { x: W - 350, y: H - 56, r: 40, label: 'SPIN' }
 };
 const SOUND_BTN = { x: 8, y: 64, w: 40, h: 30 };
 const PAUSE_BTN = { x: W - 48, y: 8, w: 40, h: 30 };
@@ -1035,7 +1035,7 @@ function handlePress(x, y) {
     return;
   }
   if (inRect(PAUSE_BTN, x, y) && (S.mode === 'playing' || S.mode === 'overdrive')) { S.paused = !S.paused; return; }
-  for (const k of ['up', 'down', 'slide', 'dodge', 'block', 'fire', 'spin', 'scan']) if (inBtn(BTNS[k], x, y)) { pressAction(k); return; }
+  for (const k of ['up', 'down', 'dodge', 'block', 'fire', 'spin', 'scan']) if (inBtn(BTNS[k], x, y)) { pressAction(k); return; }
   if (S.mode === 'settings') {
     if (x >= W / 2 - 170 && x <= W / 2 + 170 && y >= 196 && y <= 248) { musicOn = !musicOn; try { localStorage.setItem('haloMusic', musicOn ? '1' : '0'); } catch (e) {} syncMusic(); return; }
     if (x >= W / 2 - 170 && x <= W / 2 + 170 && y >= 264 && y <= 316) { soundOn = !soundOn; try { localStorage.setItem('haloSound', soundOn ? '1' : '0'); } catch (e) {} return; }
@@ -1409,7 +1409,7 @@ function pressScan() { // LEVEL 2 — SCANNER PULSE (Will): her scanner activate
   S.scanPulseT = 2.2; h.scanCd = 25;
   S.slowmoT = Math.max(S.slowmoT, 2.2);
   S.scanT = Math.max(S.scanT, 1.15); S.bootT = Math.max(S.bootT, 0.9); // the scanner flares across the world
-  floater(h.x + 30, h.y - 150, 'SCANNER PULSE — REFILLING', '#7df9ff');
+  floater(h.x + 30, h.y - 216, 'SCANNER PULSE — REFILLING', '#7df9ff');
   SFX.scan();
 }
 function tryAutoDodge(cause) { // ARSENAL — the lean: fires a beat before a hit lands, if a charge is stocked
@@ -2031,7 +2031,7 @@ function update(dtRaw) {
   }
   for (const st of S.streaks) { st.x -= (baseScroll(S.distance) * 2.3 + 300) * dt; st.life -= dt * 0.7; }
   S.streaks = S.streaks.filter(st => st.life > 0 && st.x > -80);
-  for (const f of S.floaters) { f.y -= 34 * dt; f.life -= dt * 0.8; }
+  for (const f of S.floaters) { f.y -= (f.big ? 78 : 34) * dt; f.life -= dt * 0.8; }
   S.floaters = S.floaters.filter(f => f.life > 0);
   for (const r of S.ripples) { r.r += 260 * dt; r.life -= dt; }
   S.ripples = S.ripples.filter(r => r.life > 0);
@@ -2948,7 +2948,6 @@ function drawControls() {
   const defs = [
     { b: BTNS.up, color: '#40f6ff', cd: 0, cdMax: 1, kind: 'up' },
     { b: BTNS.down, color: '#40f6ff', cd: 0, cdMax: 1, kind: 'down' },
-    { b: BTNS.slide, color: '#40f6ff', cd: h.slideCd, cdMax: 0.95, kind: 'slide' },
     { b: BTNS.dodge, color: '#40f6ff', cd: h.dodgeCd, cdMax: S.unlocks.dodge ? 8 : CONFIG.dodgeCd, kind: 'dodge' },
     { b: BTNS.block, color: '#ff334c', cd: h.blockCd, cdMax: CONFIG.blockCd, kind: 'block' },
     { b: BTNS.fire, color: '#ffd166', cd: h.fireCd, cdMax: 0.42, kind: 'fire' },
@@ -3312,7 +3311,7 @@ function draw() {
     ctx.fillText('and anything that reaches her gets cut. One spin, then a 20-second recharge.', W / 2, py + 80);
     ctx.fillStyle = '#7df9ff';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('NEW BUTTONS: SPIN (top right) \u00B7 SCAN (top left).', W / 2, py + 102);
+    ctx.fillText('NEW BUTTONS IN THE ROW: SPIN (bottom right) \u00B7 SCAN (bottom left).', W / 2, py + 102);
     ctx.fillStyle = '#7df9ff';
     ctx.fillText('USE IT WHEN: you are OUT of auto dodges, OUT of stars, and they are all on you at once.', W / 2, py + 126);
     ctx.restore();
