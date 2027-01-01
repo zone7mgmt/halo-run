@@ -2761,5 +2761,62 @@ function frame(ts) {
 requestAnimationFrame(frame);
 
 </script>
+<!-- ZONE7 ADD-ON: rotate hint + fullscreen button (appended, self-contained) -->
+<style>
+  #z7RotateHint { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    z-index: 9998; display: none; align-items: center; gap: 8px; max-width: 92vw;
+    background: rgba(8,8,12,.88); border: 1px solid #ff3b3b; border-radius: 999px;
+    color: #f2f2f5; font: 700 12.5px/1.25 -apple-system, "Segoe UI", Roboto, sans-serif;
+    letter-spacing: .04em; padding: 8px 12px; box-shadow: 0 0 14px rgba(255,59,59,.35); }
+  #z7RotateHint .z7rot-ico { color: #ffd94d; font-size: 16px; animation: z7rotNudge 1.6s ease-in-out infinite; }
+  @keyframes z7rotNudge { 0%,100% { transform: rotate(0deg);} 50% { transform: rotate(90deg);} }
+  #z7RotateHint .z7rot-x { pointer-events: auto; background: none; border: 0; color: #9a9aa5;
+    font-size: 15px; line-height: 1; padding: 2px 4px; cursor: pointer; }
+  @media (orientation: portrait) and (max-width: 920px) {
+    #z7RotateHint.z7on { display: flex; }
+  }
+  #z7FsBtn { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 10px; z-index: 9998;
+    width: 40px; height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,.35);
+    background: rgba(8,8,12,.72); color: #f2f2f5; font-size: 19px; line-height: 1;
+    display: none; align-items: center; justify-content: center; cursor: pointer; }
+  #z7FsBtn.z7on { display: flex; }
+</style>
+<div id="z7RotateHint" aria-hidden="true"><span class="z7rot-ico">&#8635;</span><span>TURN YOUR PHONE SIDEWAYS FOR THE FULL ARCADE</span><button class="z7rot-x" id="z7RotX" aria-label="Dismiss">&#215;</button></div>
+<button id="z7FsBtn" aria-label="Fullscreen">&#9974;</button>
+<script>
+(function () {
+  var hint = document.getElementById('z7RotateHint');
+  var dismissed = false;
+  function updHint() {
+    if (!hint) return;
+    var portrait = window.innerHeight > window.innerWidth;
+    hint.classList.toggle('z7on', portrait && !dismissed);
+  }
+  var x = document.getElementById('z7RotX');
+  if (x) x.addEventListener('click', function (e) { e.stopPropagation(); dismissed = true; updHint(); });
+  window.addEventListener('resize', updHint);
+  window.addEventListener('orientationchange', function () { setTimeout(updHint, 60); });
+  updHint();
+
+  var btn = document.getElementById('z7FsBtn');
+  var root = document.documentElement;
+  var canFs = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+  function inFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function updBtn() { if (btn) btn.classList.toggle('z7on', canFs && !inFs()); }
+  if (btn && canFs) {
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      try {
+        if (root.requestFullscreen) { var p = root.requestFullscreen(); if (p && p.catch) p.catch(function () {}); }
+        else if (root.webkitRequestFullscreen) { root.webkitRequestFullscreen(); }
+      } catch (err) {}
+    });
+    document.addEventListener('fullscreenchange', updBtn);
+    document.addEventListener('webkitfullscreenchange', updBtn);
+  }
+  updBtn();
+})();
+</script>
+
 </body>
 </html>
