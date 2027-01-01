@@ -13,6 +13,7 @@
 
   #menuWrap { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 100%; aspect-ratio: 13/6; display: none; z-index: 6; }
   #menuWrap video { width: 100%; height: 100%; display: block; border-radius: 6px; background: #05060f; }
+  #z7credit { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; color: rgba(235,238,245,.78); font: 700 12.5px Arial, sans-serif; letter-spacing: .6px; text-shadow: 0 1px 6px rgba(0,0,0,.9); z-index: 7; display: none; pointer-events: none; }
   #menuWrap button { position: absolute; left: 11%; width: 28%; top: 51%; height: 13%; background: transparent; border: none; cursor: pointer; padding: 0; }
   #menuWrap #menuHelp { top: 64%; height: 11%; }
   #menuWrap button:hover, #menuWrap button:focus-visible { outline: 1px solid #ff8e92; box-shadow: 0 0 20px red; border-radius: 2em; }
@@ -26,6 +27,7 @@
 <body>
 <div id="wrap">
   <canvas id="game" width="960" height="540"></canvas>
+  <div id="z7credit">&copy; 2027 Will Cellus / Zone7Management &mdash; All Rights Reserved</div>
   <div id="menuWrap">
     <video id="menuVideo" loop muted playsinline autoplay poster="asset-kf69682c683.jpg" src="menu.mp4"></video>
     <button id="menuStart" aria-label="Start Run"></button>
@@ -2077,6 +2079,7 @@ function syncMenu() {
   if (show === menuShown) return;
   menuShown = show;
   menuWrapEl.style.display = show ? 'block' : 'none';
+  var zc = document.getElementById('z7credit'); if (zc) zc.style.display = show ? 'block' : 'none';
   if (menuVideoEl && menuVideoEl.play && menuVideoEl.pause) { if (show) { const pr = menuVideoEl.play(); if (pr && pr.catch) pr.catch(() => {}); } else menuVideoEl.pause(); }
 }
 function startGame() {
@@ -3253,6 +3256,7 @@ function draw() {
     }
     drawMenuButton(W / 2 - 190, 478, 178, 38, '#ff2038', '▶  RUN');
     drawMenuButton(W / 2 + 12, 478, 178, 38, '#40f6ff', 'HOW TO PLAY');
+    ctx.font = '700 12px Arial'; ctx.fillStyle = 'rgba(235,238,245,.8)'; ctx.fillText('\u00A9 2027 Will Cellus / Zone7Management \u2014 All Rights Reserved', W / 2, H - 12);
   }
   if (S.mode === 'howto') {
     ctx.fillStyle = 'rgba(3,3,10,.88)'; ctx.fillRect(0, 0, W, H);
