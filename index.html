@@ -57,7 +57,7 @@ const HALO_X = 210;
 
 // ---------- tuning ----------
 const CONFIG = {
-  startCharges: 3, maxCharges: 3, swordRecharge: 1.5, // POLISH PASS (Will) — one fast clock: a star back every 1.5s // she starts with a full rack of 3 (Will) — unlimited would be no fun; seconds per charge back, idle only
+  startCharges: 3, maxCharges: 3, swordRecharge: 1.5, // POLISH PASS (Will) — one fast clock: a star back every 1.5s // she starts with a full rack of 3 (Will) — unlimited would be no fun; seconds per charge back, and the clock never resets
   jumpV: 900, gravity: 2450, fastFall: 1050,
   slashRange: 128, contactRange: 36,
   attackTime: 0.18, recoverTime: 0.24,
@@ -82,7 +82,7 @@ function milestoneFor(idx) {
 }
 function speedMultiplier(d) { // the four stages drive the world's pace (Will): WALK / JOG / RUN / SPRINT
   const t = S ? S.elapsed : 0;
-  if (t < 10) return 0.68; // POLISH PASS (Will) — the run opens at a JOG; the only true walk in this game is THE WALK
+  if (t < 10) return 0.5; // WALK RULING (Will, Jan 1) — Halo ALWAYS starts walking; THE WALK power-up brings the walk back mid-run
   if (t < 20) return 0.75 + (t - 10) * 0.02;
   if (t < 30) return 0.98 + (t - 20) * 0.027;
   return Math.min(1.32 + d / 2600, 2.6);
@@ -633,7 +633,7 @@ function spawnShot() { // leaves her fingertips at the release frame
 function fireProjectile() {
   const h = S.halo;
   if ((S.mode !== 'playing' && S.mode !== 'overdrive') || h.fireCd > 0) return;
-  if (S.mode !== 'overdrive' && S.walkT <= 0) { if (h.charges <= 0) return; h.charges--; h.chargeT = 0; } // POLISH PASS (Will) — a thrown star SPENDS a star: 3 in the rack, no more, no less
+  if (S.mode !== 'overdrive' && S.walkT <= 0) { if (h.charges <= 0) return; h.charges--; } // WALK RULING (Will, Jan 1) — spending no longer resets the recharge clock; a thrown star SPENDS a star: 3 in the rack, no more, no less
   inputVsPair();
   soloGo('Throw'); // the authored throw beats (Snap V2)
   h.fireCd = 0.42; h.throwT = 0.24; h.throwSpawnT = 0.10; // windup, then release
@@ -650,8 +650,9 @@ function enterWalk() {
   S.combo = 0; S.comboT = 0; // the chain cashes in
   h.walkInT = 0.55; h.walkCutT = 0; h.walkCutIdx = 0; // POLISH PASS — she SETTLES into the Walk, held a beat longer
   S.bootT = Math.max(S.bootT, 0.8); S.scanT = Math.max(S.scanT, 1.0); // her scanner flares
-  S.slowmoT = Math.max(S.slowmoT, 0.55); S.hitStop = Math.max(S.hitStop, 0.12); // POLISH PASS — the room goes quiet when THE WALK starts
+  S.slowmoT = Math.max(S.slowmoT, 1.2); S.hitStop = Math.max(S.hitStop, 0.12); h.protectT = Math.max(h.protectT, 3); // WALK RULING (Will, Jan 1) — UNSTOPPABLE for 3 seconds, frames slowed
   floater(h.x + 70, h.y - 158, 'THE WALK', '#ffd166');
+  floater(h.x + 70, h.y - 126, 'UNSTOPPABLE', '#7df9ff'); // WALK RULING — the power-up announces itself
   SFX.perfect();
 }
 function exitWalk() {
@@ -980,7 +981,7 @@ function startJump() {
 }
 function trySlash(target) {
   const h = S.halo;
-  h.charges--; h.chargeT = 0;
+  h.charges--; // WALK RULING (Will, Jan 1) — spending no longer resets the recharge clock
   h.attackT = CONFIG.attackTime; h.recoverT = CONFIG.recoverTime;
   h.slashAlt = !h.slashAlt;
   h.chainPose = S.combo >= 4 ? 3 : (S.combo >= 2 ? 2 : 1); // the deeper the chain, the bigger the technique
@@ -1442,7 +1443,7 @@ function updateSky(dt, scroll) {
           e.state = 'exit';
           floater(h.x, h.y - 100, 'EVADED', '#7df9ff');
         } else if (S.mode === 'overdrive' || (h.charges > 0 && h.recoverT <= 0)) {
-          if (S.mode !== 'overdrive') { h.charges--; h.chargeT = 0; }
+          if (S.mode !== 'overdrive') { h.charges--; } // WALK RULING (Will, Jan 1) — spending no longer resets the recharge clock
           e.dead = true; disintegrate(e, S.mode === 'overdrive');
           startDeath(e, S.mode === 'overdrive' ? 'skyOD' : 'sky');
           h.attackT = 0.16; h.recoverT = 0.12;
@@ -1516,7 +1517,7 @@ function updateRonin(dt, scroll) {
     else if (p.telegraph <= 0.1 && !h.grounded && h.y < GROUND_Y - 96) { p.telegraph = 0; p.lunges++; floater(h.x, h.y - 60, 'OVER THE BLADE', '#7df9ff'); r.x = h.x - 170; creditRecharge(1); }
     else if (p.telegraph <= 0.12 && h.shieldT > 0) { p.telegraph = 0; p.lunges++; h.parryT = 0.16; floater(h.x, h.y - 104, 'DEFLECTED', '#ff9ff3'); creditRecharge(1); SFX.deflect(); r.x = h.x - 170; }
     else if (p.telegraph <= 0.12 && h.charges > 0) {
-      h.charges--; h.chargeT = 0;
+      h.charges--; // WALK RULING (Will, Jan 1) — spending no longer resets the recharge clock
       S.hitStop = Math.max(S.hitStop, 0.06);
       startSoloPair('Ronin counter'); // her side of the authored counter (Snap V2)
       roninDefeated(true);
