@@ -43,6 +43,7 @@
 </div>
 <div id="rotate">ROTATE YOUR PHONE<br>Landscape plays best</div>
 <script src="assets7.js"></script>
+<script src="assets8.js"></script>
 <script>
 'use strict';
 // ============================================================
@@ -91,7 +92,7 @@ function speedMultiplier(d) { // ARSENAL (Will, Jan 1) — WALK / JOG / RUN / th
   if (t < 50) return Math.min(1.32 + (t - 30) * 0.045 + d / 5000, 2.35); // THE SPEED RUN
   return 1.15; // cruise — the speed run is over; the Walk may fire
 }
-function baseScroll(d) { return 265 * speedMultiplier(d); } // px/s of world flow
+function baseScroll(d) { return 265 * (S && S.mulSmooth ? S.mulSmooth : speedMultiplier(d)); } // L2 SMOOTHNESS (Will) — the world flows at the EASED pace, never the raw step curve
 
 // ---------- environments ----------
 const ENVS = [
@@ -481,7 +482,7 @@ function newHalo() {
     attackT: 0, recoverT: 0, landT: 0, parryT: 0,
     dodgeT: 0, dodgeCd: 0, shieldT: 0, blockCd: 0, protectT: 0,
     jumpBufferT: 0, stepSide: 0,
-    jumpsUsed: 0, dodgeCharges: 1, dodgeRefillT: 0, autoCharges: 0, autoRefillT: 0, leanT: 0, leanDir: 1, leanX: 0, twinQueue: false, blockHits: 0, blockHoldT: 0, drawT: 0, dwT: 0, spinPhase: 0, spinAir: false, scanCd: 0, // ARSENAL + LEVEL 2
+    jumpsUsed: 0, dodgeCharges: 1, dodgeRefillT: 0, autoCharges: 0, autoRefillT: 0, leanT: 0, leanDir: 1, leanX: 0, twinQueue: false, blockHits: 0, blockHoldT: 0, blockImpactT: 0, drawT: 0, dwT: 0, spinPhase: 0, spinAir: false, scanCd: 0, // ARSENAL + LEVEL 2
     dodgeStartT: -9, shieldStartT: -9, hopCutT: 0, slashAlt: false,
     slamming: false, fireCd: 0, fireT: 0, jumpHeld: false,
     blockRelT: 0, strideT: 0, throwT: 0, throwSpawnT: 0, dblT: 0,
@@ -515,7 +516,7 @@ function newState(mode) {
     gust: 0, gustT: 6,
     envName: ENVS[0].name, envFlashT: 0, lastEnv: ENVS[0].name,
     deathCause: null, devUsed: false, paused: false, dyingT: 0, zoomPunchT: 0, trailT: 0, recordRainT: 0, rainSpawnT: 0, mile5: false, mile10: false, streak10: false, streak20: false, streak30: false, // SMALL STUFF (Will, Jan 1)
-    perfectChain: 0, walkFired: false, dual: false, spinT: 0, spinCd: 0, spinCardT: 0, spinHits: null, streaks: [], bentShown: false, scanPulseT: 0, btnIntroT: 0, // ARSENAL + LEVEL 2 (Will, Jan 1)
+    perfectChain: 0, walkFired: false, dual: false, spinT: 0, spinCd: 0, spinCardT: 0, spinHits: null, streaks: [], bentShown: false, scanPulseT: 0, btnIntroT: 0, mulSmooth: 0.5, scanCardT: 0, scanCardShown: false, twinShown: false, // ARSENAL + LEVEL 2 (Will, Jan 1)
     stats: { roninEncounters: 0, roninKills: 0, rearCounters: 0, pursuitsSurvived: 0, odExecutions: 0 }
   };
 }
@@ -745,7 +746,7 @@ function startSoloPair(name) {
   return true;
 }
 function soloGo(name) { // a fresh solo move replaces the current solo track — never a live encounter
-  if (name !== 'Throw' && S && S.halo) S.halo.twinQueue = false; // ARSENAL — any other move cancels the queued second throw
+  // L2 SMOOTHNESS (Will) — the queued twin throw is NEVER cancelled by other moves: he jumps and dodges constantly, and the second star kept getting eaten
   if (S.pair && S.pair.solo) cancelPair();
   return startSoloPair(name);
 }
@@ -960,6 +961,8 @@ function pressSpin() { // LEVEL 2 — the overwhelmed button: both blades out, e
   S.spinHits = new Set();
   h.slideT = 0;
   SFX.spin();
+  S.slowmoT = Math.max(S.slowmoT, 0.3); // L2 SMOOTHNESS — the spin opens with a breath, then the blades take over
+  burst(h.x + 10, h.y - 60, '#ff9ff3', 16, 240); burst(h.x + 10, h.y - 60, '#ffffff', 10, 190);
   floater(h.x + 30, h.y - 140, 'SPIN!', '#ff9ff3');
 }
 function updateSpin(dt) {
@@ -1157,6 +1160,7 @@ function updateHalo(dt) {
   h.dblT = Math.max(0, h.dblT - dt);
   h.counterT = Math.max(0, h.counterT - dt);
   h.finishT = Math.max(0, h.finishT - dt);
+  h.blockImpactT = Math.max(0, h.blockImpactT - dt); // PACK 8
   h.airFinishT = Math.max(0, h.airFinishT - dt);
   h.slamImpactT = Math.max(0, h.slamImpactT - dt);
   if (h.slamming) h.slamT += dt;
@@ -1217,7 +1221,7 @@ function updateHalo(dt) {
       }
       h.landT = 0.13;
       if (!wasSlam) soloGo('Landing'); // the authored touchdown beats (Snap V2)
-      if (wasSlam) { h.slamImpactT = 0.40; h.strideT = 0.67; h.returnBoostT = 0.7; spawnFx(FX.slamfx, h.x + 12, GROUND_Y - 8, 0.32, 140, 2.4); if (S.dual) slamShockwave(); } // LEVEL 2 — the slam lands with an area effect: a little early still catches them
+      if (wasSlam) { h.slamImpactT = 0.40; h.strideT = 0.67; h.returnBoostT = 0.7; spawnFx(FX.slamfx, h.x + 12, GROUND_Y - 8, 0.28, 92, 1.4); if (S.dual) slamShockwave(); } // L2 SMOOTHNESS (Will) — the slam's red burst shrunk to impact size; it was still screen-filling // LEVEL 2 — the slam lands with an area effect: a little early still catches them
       else h.strideT = 0.27; // touchdown crouch, then the stride frame carries her back into the run
       dust(h.x + 4, GROUND_Y, 7);
       spawnFx(FX.petalfx, h.x + 6, GROUND_Y - 12, 0.55, wasSlam ? 120 : 74, 1.5); // SMALL STUFF (Will) — landings kick up cherry petals
@@ -1425,6 +1429,7 @@ function onWalkEnd() { // LEVEL 2 — the FIRST power Walk changes her: second s
   if (S.dual) return;
   S.dual = true;
   S.btnIntroT = 3.2; // WILL — the two new buttons announce themselves
+  S.scanCardShown = false; S.scanCardT = 0; // the scan teaching card arms for this Level 2
   S.elapsed = 0; S.walkFired = false; // the new pace cycle earns its own Walk
   S.halo.drawT = 0.8; // SECOND DRAW — P0, P1 (held), P2
   S.spinCd = 0; S.spinCardT = 5.5;
@@ -1525,7 +1530,8 @@ function updateEnemies(dt, scroll) {
         if (e.duelist && startPair(perfect ? 'Parry' : 'Block', e, perfect ? 'parry' : 'block')) { /* SNAP V2 — the clash is choreographed */ }
         else {
           e.dead = true; disintegrate(e, false); startDeath(e, 'cut');
-          if (h.blockHits > 0) h.blockHits--; // LEVEL 2 — one of her two blocks, spent
+          if (h.blockHits > 0) h.blockHits--;
+          h.blockImpactT = 0.18; // PACK 8 — the impact frame shows
           S.hitStop = Math.max(S.hitStop, 0.07); S.slowmoT = Math.max(S.slowmoT, 0.35); // POLISH PASS — the shield crash reads
           h.parryT = 0.14; creditRecharge(1);
           floater(h.x + 30, h.y - 96, 'BLOCKED', '#ff9ff3');
@@ -1553,6 +1559,7 @@ function updateEnemies(dt, scroll) {
   }
   if (h.twinQueue && !S.pair && h.throwT <= 0 && (S.mode === 'playing' || S.mode === 'overdrive')) { // ARSENAL TWIN THROW — second full animation, same press, no second charge
     h.twinQueue = false;
+    if (!S.twinShown) { S.twinShown = true; floater(h.x + 60, h.y - 140, 'TWIN THROW — TWO FOR ONE', '#ffd166'); } // L2 TEACHING (Will) — the first chained throw announces itself
     soloGo('Throw');
     h.throwT = 0.24; h.throwSpawnT = 0.10;
     SFX.whoosh();
@@ -1600,7 +1607,8 @@ function updateEnemies(dt, scroll) {
     }
     if (Math.abs(dx) < 30 && Math.abs(dy) < 34) {
       if (h.shieldT > 0) {
-        if (h.blockHits > 0) h.blockHits--; // LEVEL 2 — one of her two blocks, spent
+        if (h.blockHits > 0) h.blockHits--;
+        h.blockImpactT = 0.18; // PACK 8 — the impact frame shows
         p.reflected = true; p.vx = 560; h.parryT = 0.14; h.parryStar = true;
         spawnFx(FX.counter, h.x + 44, h.y - 58, 0.22, 96, 1.3); // the gold return arc
         S.slowmoT = Math.max(S.slowmoT, 0.28); // the send-back breathes too
@@ -2011,6 +2019,10 @@ function update(dtRaw) {
   updateSpin(dt); // LEVEL 2
   if (S.spinCardT > 0) S.spinCardT = Math.max(0, S.spinCardT - dt);
   if (S.btnIntroT > 0) S.btnIntroT = Math.max(0, S.btnIntroT - dt);
+  if (S.mulSmooth === undefined) S.mulSmooth = 0.5;
+  S.mulSmooth += (speedMultiplier(S.distance) - S.mulSmooth) * Math.min(1, dt * 2.2); // L2 SMOOTHNESS (Will) — pace eases between stages; no more 4.7x lurch into the Walk
+  if (S.dual && S.spinCardT <= 0 && !S.scanCardShown) { S.scanCardShown = true; S.scanCardT = 4.5; } // L2 TEACHING (Will) — the scan card follows the spin card, once per Level 2
+  if (S.scanCardT > 0) S.scanCardT = Math.max(0, S.scanCardT - dt);
   // ARSENAL — sprint wind: at speed-run pace the petals stream sideways
   if ((S.mode === 'playing' || S.mode === 'overdrive') && S.elapsed >= 30 && S.elapsed < 50 && Math.random() < 0.5) {
     S.streaks.push({ x: W + 20, y: 30 + Math.random() * (GROUND_Y - 60), len: 26 + Math.random() * 40, life: 1 });
@@ -2070,7 +2082,8 @@ function syncMenu() {
 function startGame() {
   const keepMode = 'playing';
   S = newState(keepMode);
-  CONFIG.maxCharges = 3; S.halo.charges = CONFIG.startCharges; // every run starts on the 3-rack — six is earned at Level 2
+  CONFIG.maxCharges = 3; S.halo.charges = CONFIG.startCharges; // TWO RACKS — every run starts on the red 3-rack
+  S.mulSmooth = 0.5; S.twinShown = false;
   S.bootT = 0.9; S.scanT = 1.15; // her scanner boots and sweeps once as the run begins
   S.spawnTimer = 2.6; // a breath before the first enemy — the walk settles in first
   S.halo.protectT = Math.max(S.halo.protectT, 1.9);
@@ -2454,6 +2467,16 @@ for (const id of DW_IDS) {
   DW[id] = im;
 }
 function dwReady() { return DW_OK >= DW_IDS.length; }
+const DW8_IDS = ['DW-DG1','DW-DG2','DW-DG3','DW-DG4','DW-SD1','DW-SI1','DW-F1','DW-F2','DW-F3','DW-B1','DW-SP9','DW-SP10']; // PACK 8
+let DW8_OK = 0;
+for (const id of DW8_IDS) {
+  const im = new Image();
+  im.onload = () => { DW8_OK++; };
+  im.onerror = () => { console.warn('DW8 frame failed to load:', id); };
+  if (typeof DW8_SRC !== 'undefined' && DW8_SRC[id]) im.src = DW8_SRC[id];
+  DW[id] = im;
+}
+function dw8Ready() { return DW8_OK >= DW8_IDS.length; }
 const DW_SCALE = 134 / 360, DW_PX = 640 * DW_SCALE;
 function drawDW(id, x, groundY, airHip) {
   const img = DW[id];
@@ -2462,6 +2485,7 @@ function drawDW(id, x, groundY, airHip) {
   else ctx.drawImage(img, x + 4 - 320 * DW_SCALE, groundY - 481 * DW_SCALE, DW_PX, DW_PX);
   return true;
 }
+const DW_SPIN8 = ['DW-SP1','DW-SP2','DW-SP3','DW-SP4','DW-SP5','DW-SP6','DW-SP7','DW-SP8'], DW_SPIN10 = ['DW-SP1','DW-SP2','DW-SP9','DW-SP3','DW-SP4','DW-SP5','DW-SP6','DW-SP10','DW-SP7','DW-SP8']; // PACK 8 — the wide blades slot in after SP2 and SP6
 const DW_WALK = ['DW-W1','DW-W2','DW-W3','DW-W4'], DW_RUN = ['DW-R1','DW-R2','DW-R3','DW-R4','DW-R5','DW-R6'], DW_SPRINT = ['DW-S1','DW-S2','DW-S3','DW-S4','DW-S5','DW-S6'];
 const DW_CUTSEQ = ['DW-W1','DW-C1','DW-W2','DW-W3','DW-C2','DW-W4'], DW_CUTMS = [167,200,133,167,200,133];
 function dwCycle(frames, ms) { return frames[Math.floor(S.halo.dwT / ms) % frames.length]; }
@@ -2482,13 +2506,20 @@ function drawDualHalo() { // PACK 7 — returns true when a DW frame owns her po
       if (ph < 1.167) return drawDW('DW-AS' + (1 + Math.floor((ph - 0.367) / 0.067) % 8), h.x, h.y, hipY);
       return drawDW(ph < 1.4 ? 'DW-A3' : 'DW-A4', h.x, h.y, hipY);
     }
-    return drawDW('DW-SP' + (1 + Math.floor(ph / 0.067) % 8), h.x, h.y, 0);
+    const spinSeq = dw8Ready() ? DW_SPIN10 : DW_SPIN8;
+    return drawDW(spinSeq[Math.floor(ph / 0.067) % spinSeq.length], h.x, h.y, 0);
   }
   if (S.pair) { // a live pair owns her — except her Level 2 throw, which is a cut frame
     if (S.pair.solo && S.pair.name === 'Throw') return drawDW(h.throwT > 0.12 ? 'DW-C1' : 'DW-C2', h.x, h.y, 0);
     return false;
   }
-  if (h.dodgeT > 0 || h.attackT > 0 || h.recoverT > 0 || h.finishT > 0 || h.counterT > 0 || h.slamImpactT > 0) return false; // authored single-sword beats keep their animation
+  if (h.blockImpactT > 0) return drawDW('DW-B1', h.x, h.y, 0); // PACK 8 — the block impact, both blades crossed
+  if (h.slamming) return drawDW('DW-SD1', h.x, h.y, hipY); // PACK 8 — the dual slam dive, twin stakes down
+  if (h.slamImpactT > 0) return drawDW('DW-SI1', h.x, h.y, 0); // PACK 8 — the dual slam landing, both tips in the ground
+  if (h.finishT > 0) { const fp = 1 - h.finishT / 0.52; return drawDW(fp < 0.33 ? 'DW-F1' : fp < 0.7 ? 'DW-F2' : 'DW-F3', h.x, h.y, 0); } // PACK 8 — the dual finisher
+  if (h.dodgeT > 0 && h.grounded) { const dp = 1 - h.dodgeT / CONFIG.dodgeTime; return drawDW('DW-DG' + (1 + Math.min(3, Math.floor(dp * 4))), h.x, h.y, 0); } // PACK 8 — the dual roll (ground); air dodges keep the authored roll
+  if (h.attackT > 0 || h.recoverT > 0) return drawDW(h.slashAlt ? 'DW-C1' : 'DW-C2', h.x, h.y, 0); // L2 SMOOTHNESS (Will) — her everyday cuts stay in dual-wield art; the two art styles never flicker mid-fight
+  if (h.counterT > 0) return false; // the Ronin counter keeps its authored single-sword beat (no DW frame for it yet)
   if (S.walkT > 0) return drawDW(dwCutFrame(), h.x, h.y, 0); // THE WALK in Level 2 — the Walk cut cycle, both blades
   if (!h.grounded) { // air — entry / float / release frames stand in for rise, hang, fall
     if (h.vy < -150) return drawDW('DW-A1', h.x, h.y, hipY);
@@ -2777,7 +2808,7 @@ function drawHUD() {
   ctx.fillStyle = '#fff'; ctx.font = '900 21px Arial';
   ctx.fillText(Math.floor(S.distance) + 'm', 54, 33);
   ctx.fillStyle = '#9be9ff'; ctx.font = '700 13px Arial';
-  ctx.fillText(speedMultiplier(S.distance).toFixed(2) + 'x', 138, 33);
+  ctx.fillText((S.mulSmooth || speedMultiplier(S.distance)).toFixed(2) + 'x', 138, 33); // L2 SMOOTHNESS — the pace readout shows the eased pace she actually feels
   const nm = milestoneFor(S.nextMilestoneIdx);
   ctx.fillStyle = '#cfd2dc';
   ctx.fillText(S.mode === 'overdrive' ? 'OVERDRIVE — TO ' + nm.to + 'm' : 'NEXT OVERDRIVE ' + nm.at + 'm', 206, 33);
@@ -3080,6 +3111,16 @@ function draw() {
   ctx.save(); if (S.halo.leanX) ctx.translate(S.halo.leanX, 0); // ARSENAL — the auto-dodge lean shifts her whole figure, one character, no rotation
   drawHalo();
   ctx.restore();
+  if (S.spinT > 0) { // L2 SMOOTHNESS — the spin wears its blades: two arcs sweep around her the whole time
+    const hh = S.halo, a0 = S.spinPhase * 14;
+    ctx.save(); ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,32,56,.85)'; ctx.shadowColor = '#ff2038'; ctx.shadowBlur = 12;
+    ctx.beginPath(); ctx.arc(hh.x + 6, hh.y - 58, 88, a0, a0 + 2.2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(hh.x + 6, hh.y - 58, 88, a0 + Math.PI, a0 + Math.PI + 2.2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.shadowColor = '#ffffff';
+    ctx.beginPath(); ctx.arc(hh.x + 6, hh.y - 58, 74, -a0 * 1.3, -a0 * 1.3 + 1.7); ctx.stroke();
+    ctx.restore();
+  }
   drawFx();
   drawDangerArrows(); // SMALL STUFF — fair-warning arrows for winding-up enemies
   drawScannerFx();
@@ -3270,6 +3311,21 @@ function draw() {
     ctx.fillText('NEW BUTTONS: SPIN (top right) \u00B7 SCAN (top left).', W / 2, py + 102);
     ctx.fillStyle = '#7df9ff';
     ctx.fillText('USE IT WHEN: you are OUT of auto dodges, OUT of stars, and they are all on you at once.', W / 2, py + 126);
+    ctx.restore();
+  }
+  if (S.scanCardT > 0 && (S.mode === 'playing' || S.mode === 'overdrive')) { // LEVEL 2 — the SCAN card: the second new move gets its teaching moment too (Will)
+    const a = Math.min(1, S.scanCardT / 0.8);
+    ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center';
+    const pw = 520, ph = 128, px = W / 2 - pw / 2, py = 92;
+    ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 14);
+    ctx.fillStyle = 'rgba(5,5,12,.88)'; ctx.fill(); ctx.strokeStyle = '#35c4ff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#35c4ff'; ctx.font = '900 19px Arial';
+    ctx.fillText('NEW MOVE — SCANNER PULSE  (G / SCAN BUTTON)', W / 2, py + 32);
+    ctx.fillStyle = '#f2f2f5'; ctx.font = '700 14px Arial';
+    ctx.fillText('Time crawls for 2 seconds — and every recharge runs 6x while it lasts.', W / 2, py + 60);
+    ctx.fillText('Stars, dodges, blocks: everything refills at sprint speed.', W / 2, py + 80);
+    ctx.fillStyle = '#7df9ff';
+    ctx.fillText('USE IT WHEN: your racks are empty and the fight is not waiting.', W / 2, py + 106);
     ctx.restore();
   }
   if (trackToastT > 0 && MUSIC && musicStarted && (S.mode === 'playing' || S.mode === 'overdrive')) { // the beat gets its credit
