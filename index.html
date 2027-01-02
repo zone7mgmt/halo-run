@@ -50,7 +50,7 @@
 <div id="rotate">ROTATE YOUR PHONE<br>Landscape plays best</div>
 <script src="assets7.js"></script>
 <script src="assets8.js"></script>
-<script>
+<script src="eclipse/map.js"></script><script src="eclipse/level3.js"></script><script src="finish.js"></script><script>
 'use strict';
 // ============================================================
 // HALO: CYBER SHINOBI — GROUND RUN (Will's pivot, 2026-12-31)
@@ -357,7 +357,7 @@ function drawPose(img, anchorX, x, y, h, o) {
   if (o.ghost) ctx.globalCompositeOperation = 'lighter';
   ctx.scale((o.flip ? -1 : 1) * (o.sx || 1), o.sy || 1);
   const w = h * img.naturalWidth / img.naturalHeight;
-  ctx.drawImage(img, -w * anchorX, -h, w, h);
+  ctx.drawImage(Finish.lit(img,o.tone), -w * anchorX, -h, w, h);
   ctx.restore();
   return true;
 }
@@ -372,7 +372,7 @@ function drawActor(n, x, y, h, o) {
   if (o.alpha != null) ctx.globalAlpha = o.alpha;
   if (o.ghost) ctx.globalCompositeOperation = 'lighter';
   ctx.scale((o.flip ? -1 : 1) * (o.sx || 1), o.sy || 1);
-  ctx.drawImage(ART.cast, (n % 2) * cw, Math.floor(n / 2) * ch, cw, ch,
+  ctx.drawImage(Finish.lit(ART.cast,n?"enemy":"hero"), (n % 2) * cw, Math.floor(n / 2) * ch, cw, ch,
     -h * 0.6, -h * CAST_ANCHOR[n], h * 1.2, h * 1.2);
   ctx.restore();
   return true;
@@ -574,13 +574,13 @@ function drawFx() {
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - p * p);
     ctx.translate(f.x, f.y); ctx.rotate(f.rot * p);
-    ctx.drawImage(f.img, -sz / 2, -sz / 2, sz, sz);
+    if (!(Finish.staged() && f.img===FX.impact)) ctx.drawImage(f.img, -sz / 2, -sz / 2, sz, sz);
     ctx.restore();
   }
 }
 // the victim film — disintegrate() above does the scoring; this plays the body
 function startDeath(e, routeName) {
-  S.dying.push({ route: DEATH_ROUTES[routeName] || DEATH_ROUTES.cut, t: 0, x: e.x, y: e.y, sky: !!e.sky, od: S.mode === 'overdrive' });
+  S.dying.push({ route: DEATH_ROUTES[routeName] || DEATH_ROUTES.cut, t: 0, x: e.x, y: e.y, sky: !!e.sky, od: S.mode === 'overdrive' }); if(S.pair && S.pair.enemy===e) Finish.deaths.set(S.dying[S.dying.length-1],S.pair);
 }
 function updateDying(dt, scroll) {
   for (const d of S.dying) {
@@ -592,6 +592,10 @@ function updateDying(dt, scroll) {
 }
 function drawDying() {
   for (const d of S.dying) {
+    if(S.pair && Finish.deaths.get(d)===S.pair && Finish.staged()){
+      const frame=pairFrame(), held=pairEnemyImg(frame[1]);
+      if(held && Finish.opponent(held,d.x,d.y,frame[1].startsWith('E')?134:118))continue;
+    }
     const fd = d.od ? 0.085 : 0.115;
     const idx = Math.min(d.route.length - 1, Math.floor(d.t / fd));
     const img = VICTIM[d.route[idx]];
@@ -604,7 +608,7 @@ function drawDying() {
     const bottom = d.sky ? d.y + 46 : d.y;
     ctx.save();
     if (idx === d.route.length - 1) ctx.globalAlpha = Math.max(0, 1 - (d.t - idx * fd) / fd * 0.65);
-    ctx.drawImage(img, d.x - dw * 0.5, bottom + arc - th, dw, th);
+    ctx.drawImage(Finish.lit(img,'enemy'), d.x - dw * 0.5, bottom + arc - th, dw, th);
     ctx.restore();
   }
 }
@@ -839,7 +843,7 @@ function drawPairHalo() {
   const img = LAB[f[0]];
   if (!img || !img.complete || !img.naturalWidth) return false;
   const h = S.halo;
-  return drawPose(img, 0.5, h.x, h.y - (f[3] || 0) * GS, 134, {});
+  return Finish.hero(img,f);
 }
 function pairEnemyImg(id) {
   if (!id) return null;
@@ -905,9 +909,9 @@ function drawLabStage() {
   drawHalo();
   const img = pairEnemyImg(f[1]);
   if (img && img.complete && img.naturalWidth) {
-    drawPose(img, 0.5, h.x + f[2] * GS, GROUND_Y - (f[4] || 0) * GS, (f[1] && f[1].charAt(0) === 'E') ? 134 : 118, {});
+    Finish.opponent(img,h.x+f[2]*GS,GROUND_Y-(f[4]||0)*GS,f[1].startsWith('E')?134:118);
   }
-  if (route.hit) { // the authored contact point, marked
+  Finish.effects(); if (route.hit && !Finish.staged()) { // the authored contact point, marked
     const hx = h.x + route.hit[0] * GS, hy = GROUND_Y + route.hit[1] * GS;
     ctx.save();
     ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = 1.6;
@@ -1022,6 +1026,8 @@ function canvasPos(ev) {
   return { x: (cx - r.left) * W / r.width, y: (cy - r.top) * H / r.height };
 }
 function handlePress(x, y) {
+  if(S.eclipse?.intro){Eclipse.skip();return}
+  if(S.eclipse && (S.mode==='playing'||S.mode==='overdrive') && inBtn(Eclipse.button,x,y)){Eclipse.fire();return}
   if (S.drawSceneT > 0.3) { S.drawSceneT = Math.min(S.drawSceneT, 0.3); return; } // THE DRAW — a tap skips the cutscene
   if (S.mode === 'lab') {
     const L = S.lab;
@@ -1085,6 +1091,8 @@ window.addEventListener('keyup', (ev) => {
 window.addEventListener('keydown', (ev) => {
   if (ev.repeat) return;
   const c = ev.code;
+  if(S.eclipse?.intro){Eclipse.skip();return}
+  if(c==='KeyR' && S.eclipse && S.mode!=='lab'){Eclipse.fire();return}
   if (S.mode === 'howto') { if (c === 'Escape' || c === 'KeyH' || c === 'Enter' || c === 'Space') S.mode = 'title'; return; }
   if (S.mode === 'lab') { labKey(c); return; }
   if (c === 'KeyL' && S.mode === 'title') { enterLab(); return; }
@@ -1434,7 +1442,7 @@ function tryAutoDodge(cause) { // ARSENAL — the lean: fires a beat before a hi
   return true;
 }
 function onWalkEnd() { // LEVEL 2 — the FIRST power Walk changes her: second sword, pace resets, Level 2 begins
-  if (S.dual) return;
+  if (S.dual) { Eclipse.ascend(); return; }
   S.dual = true;
   S.cutVideo = cutShow(); S.drawFlashDone = false; // THE DRAW (Will) — his cutscene film plays when loaded; the letterbox draw is the fallback
   S.drawSceneT = S.cutVideo ? 6.9 : 2.6; S.slowmoT = Math.max(S.slowmoT, S.drawSceneT);
@@ -2030,6 +2038,7 @@ function update(dtRaw) {
   S.particles = S.particles.filter(p => p.life > 0);
   if (trackToastT > 0 && musicStarted) trackToastT -= dt;
   S.halo.dwT += dt * 1000; // PACK 7 — DW cycles run on elapsed milliseconds (pack spec)
+  Eclipse.tick(dt);
   updateSpin(dt); // LEVEL 2
   if (S.spinCardT > 0) S.spinCardT = Math.max(0, S.spinCardT - dt);
   if (S.btnIntroT > 0) S.btnIntroT = Math.max(0, S.btnIntroT - dt);
@@ -2145,15 +2154,15 @@ function drawBackground() {
     if (!img || !img.complete || !img.naturalWidth) return false;
     const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight);
     const iw = img.naturalWidth * sc, ih = img.naturalHeight * sc;
-    const ox = -(iw - W) / 2 - ((S.scroll * 0.04) % 40);
+    const ox = -(iw-W)/2 - Math.min(18,(iw-W)/2)*Math.sin(S.scroll*.00055);
     ctx.save(); ctx.globalAlpha = alpha;
     ctx.drawImage(img, ox, H - ih, iw, ih);
     ctx.restore();
     return true;
   };
   let sceneDrew = false;
-  if (S.scenePrev && S.sceneFade < 1) sceneDrew = drawSceneImg(WORLD[S.scenePrev], 1) || sceneDrew;
-  sceneDrew = drawSceneImg(WORLD[stage], S.scenePrev ? S.sceneFade : 1) || sceneDrew;
+  if (S.scenePrev && S.sceneFade < 1) sceneDrew = drawSceneImg(S.scenePrev==='forest'&&Finish.ready(Finish.assets.eclipse)?Finish.assets.eclipse:WORLD[S.scenePrev], 1) || sceneDrew;
+  sceneDrew = drawSceneImg(stage==='forest'&&Finish.ready(Finish.assets.eclipse)?Finish.assets.eclipse:WORLD[stage], S.scenePrev ? S.sceneFade : 1) || sceneDrew;
   if (!sceneDrew && artReady(ART.forest)) { // fallback until the stage art decodes
     const im = ART.forest, ih = H * 0.94, iw = ih * im.naturalWidth / im.naturalHeight;
     const off = -((S.scroll * 0.22) % (iw * 2));
@@ -2168,7 +2177,7 @@ function drawBackground() {
   if (WORLD.skyline.complete && WORLD.skyline.naturalWidth) {
     const im = WORLD.skyline, lh = 196, lw = lh * im.naturalWidth / im.naturalHeight;
     const off = -((S.scroll * 0.12) % lw);
-    ctx.save(); ctx.globalAlpha = 0.82;
+    ctx.save(); ctx.globalAlpha = stage==='forest'?.24:.62;
     for (let x = off - lw; x < W + lw; x += lw) ctx.drawImage(im, x, GROUND_Y - lh + 30, lw, lh);
     ctx.restore();
   }
@@ -2188,7 +2197,7 @@ function drawBackground() {
   if (WORLD.trees.complete && WORLD.trees.naturalWidth) {
     // stretched to the full frame on purpose: at natural aspect the image
     // is wider than the canvas and its trunks ended mid-air (Will caught it)
-    ctx.save(); ctx.globalAlpha = 0.95;
+    ctx.save(); ctx.globalAlpha = stage==='forest'?.54:.78;
     ctx.drawImage(WORLD.trees, 0, 0, W, H);
     ctx.restore();
   }
@@ -2328,7 +2337,7 @@ function drawEnemy(e) {
   if (e.sky) { drawSkyEnemy(e); return; }
   shadowAt(e.x, GROUND_Y, 30);
   if (e.confusedT > 0) { // slid under — stopped dead, looking back the wrong way (Will)
-    const drewC = drawPose(NRUN[0], 0.5, e.x, e.y, 103, { flip: true });
+    const drewC = drawPose(NRUN[0], 0.5, e.x, e.y, 103, { flip: true,tone:'enemy' });
     if (!drewC) drawActor(1, e.x, e.y, 96, { flip: true });
     ctx.save();
     ctx.fillStyle = '#ffffff'; ctx.font = '900 27px Arial'; ctx.textAlign = 'center';
@@ -2340,14 +2349,14 @@ function drawEnemy(e) {
   if (e.paired && S.pair && S.pair.enemy === e) { // SNAP V2 — the pair owns his pose
     const f = pairFrame();
     const img = f ? pairEnemyImg(f[1]) : null;
-    if (img && img.complete && img.naturalWidth) { drawPose(img, 0.5, e.x, e.y, e.duelist ? 134 : 118, {}); return; }
+    if (img && img.complete && img.naturalWidth) { Finish.opponent(img,e.x,e.y,e.duelist?134:118); return; }
   }
   if (e.duelist) { // the Duelist's own approach: E1/E5 advance, E2 commits, E7 recoils
     let img = EDUEL['E1'];
     if (e.recoilT > 0) img = EDUEL['E7'];
     else if ((e.x - S.halo.x) < 260 && (e.x - S.halo.x) > 0) img = EDUEL['E2'];
     else img = (Math.floor(e.runPhase * 0.55) % 2 === 0) ? EDUEL['E1'] : EDUEL['E5'];
-    if (img && img.complete && img.naturalWidth) { drawPose(img, 0.5, e.x, e.y - Math.abs(Math.sin(e.runPhase)) * 2, 134, {}); return; }
+    if (img && img.complete && img.naturalWidth) { drawPose(img, 0.5, e.x, e.y - Math.abs(Math.sin(e.runPhase)) * 2, 134, {tone:'duel'}); return; }
   }
   if (e.thrower && e.aiming) { // the amber charge gathers at his hand before the throw (pack 4)
     const cr = 3 + (e.aimT / 0.65) * 6;
@@ -2362,7 +2371,7 @@ function drawEnemy(e) {
   let drew = false;
   if (moving) {
     const frame = NRUN[Math.floor(e.runPhase * 0.55) % 3];
-    drew = drawPose(frame, 0.5, e.x, e.y - hopB * 4, 103, { sy: 1 - (1 - hopB) * 0.06, sx: 1 + (1 - hopB) * 0.04 });
+    drew = drawPose(frame, 0.5, e.x, e.y - hopB * 4, 103, { tone:e.fang?'fang':'enemy', sy: 1 - (1 - hopB) * 0.06, sx: 1 + (1 - hopB) * 0.04 });
   }
   if (!drew) {
     const ph = e.runPhase;
@@ -2451,10 +2460,10 @@ function drawHaloRings(x, y) {
     // threat. Nothing behind her, nothing around her. (Will, 2026-12-31)
     if (FX.shield.complete && FX.shield.naturalWidth) { // pack-4 hex plate, on her forearms in front of her
       const fl = h.parryT > 0 ? 1.22 : 1, sz = 118 * fl;
-      ctx.save(); ctx.globalAlpha = h.parryT > 0 ? 1 : 0.92;
+      ctx.save(); ctx.globalAlpha = Finish.staged()?.23: h.parryT > 0 ? 1 : 0.92;
       ctx.drawImage(FX.shield, x + 58 - sz / 2, y - 58 - sz / 2, sz, sz);
       ctx.restore();
-    } else ctx.save();
+    } ctx.save(); if(Finish.staged())ctx.globalAlpha=.2;
     const cxp = x + 54, cyp = y - 58;
     const fl = h.parryT > 0 ? 1.3 : 1; // the plate flares on impact
     ctx.strokeStyle = 'rgba(255,45,85,.28)'; ctx.lineWidth = 2;
@@ -2507,10 +2516,11 @@ for (const id of DW8_IDS) {
 function dw8Ready() { return DW8_OK >= DW8_IDS.length; }
 const DW_SCALE = 134 / 360, DW_PX = 640 * DW_SCALE;
 function drawDW(id, x, groundY, airHip) {
+  if(S.eclipse && Eclipse.form(id,x,groundY,airHip))return true;
   const img = DW[id];
   if (!img || !img.complete || !img.naturalWidth) return false;
-  if (airHip) ctx.drawImage(img, x + 4 - 320 * DW_SCALE, airHip - 320 * DW_SCALE, DW_PX, DW_PX);
-  else ctx.drawImage(img, x + 4 - 320 * DW_SCALE, groundY - 481 * DW_SCALE, DW_PX, DW_PX);
+  if (airHip) ctx.drawImage(Finish.lit(img), x + 4 - 320 * DW_SCALE, airHip - 320 * DW_SCALE, DW_PX, DW_PX);
+  else ctx.drawImage(Finish.lit(img), x + 4 - 320 * DW_SCALE, groundY - 481 * DW_SCALE, DW_PX, DW_PX);
   return true;
 }
 const DW_SPIN8 = ['DW-SP1','DW-SP2','DW-SP3','DW-SP4','DW-SP5','DW-SP6','DW-SP7','DW-SP8'], DW_SPIN10 = ['DW-SP1','DW-SP2','DW-SP9','DW-SP3','DW-SP4','DW-SP5','DW-SP6','DW-SP10','DW-SP7','DW-SP8']; // PACK 8 — the wide blades slot in after SP2 and SP6
@@ -2543,7 +2553,7 @@ function drawDualHalo() { // PACK 7 — returns true when a DW frame owns her po
   }
   if (h.blockImpactT > 0) return drawDW('DW-B1', h.x, h.y, 0); // PACK 8 — the block impact, both blades crossed
   if (h.slamming) return drawDW('DW-SD1', h.x, h.y, hipY); // PACK 8 — the dual slam dive, twin stakes down
-  if (h.slamImpactT > 0) return drawDW('DW-SI1', h.x, h.y, 0); // PACK 8 — the dual slam landing, both tips in the ground
+  if(!S.eclipse && h.slamImpactT>0 && Finish.ready(Finish.assets.impact)){ctx.drawImage(Finish.assets.impact,h.x-53,h.y-110,112,111);return true;} if (h.slamImpactT > 0) return drawDW('DW-SI1', h.x, h.y, 0); // PACK 8 — the dual slam landing, both tips in the ground
   if (h.finishT > 0) { const fp = 1 - h.finishT / 0.52; return drawDW(fp < 0.33 ? 'DW-F1' : fp < 0.7 ? 'DW-F2' : 'DW-F3', h.x, h.y, 0); } // PACK 8 — the dual finisher
   if (h.dodgeT > 0 && h.grounded) { const dp = 1 - h.dodgeT / CONFIG.dodgeTime; return drawDW('DW-DG' + (1 + Math.min(3, Math.floor(dp * 4))), h.x, h.y, 0); } // PACK 8 — the dual roll (ground); air dodges keep the authored roll
   if (h.attackT > 0 || h.recoverT > 0) return drawDW(h.slashAlt ? 'DW-C1' : 'DW-C2', h.x, h.y, 0); // L2 SMOOTHNESS (Will) — her everyday cuts stay in dual-wield art; the two art styles never flicker mid-fight
@@ -2555,7 +2565,7 @@ function drawDualHalo() { // PACK 7 — returns true when a DW frame owns her po
     return drawDW('DW-A2', h.x, h.y, hipY);
   }
   if (h.landT > 0) return drawDW('DW-A4', h.x, h.y, 0);
-  if (h.slideT > 0 || h.shieldT > 0) return drawDW('DW-00', h.x, h.y, 0); // the low Ready crouch covers slide and guard
+  if(h.slideT>0 && dw8Ready())return drawDW('DW-F2',h.x,h.y,0); if(h.shieldT>0 && h.slideT<=0 && dw8Ready())return drawDW('DW-B1',h.x,h.y,0); if (h.slideT > 0 || h.shieldT > 0) return drawDW('DW-00', h.x, h.y, 0); // the low Ready crouch covers slide and guard
   const t = S.elapsed; // locomotion loops by stage (pack spec: Walk / Run / Sprint by speed)
   if (t < 10) return drawDW(dwCycle(DW_WALK, 200), h.x, h.y, 0);
   if (t < 20) return drawDW(dwCycle(DW_RUN, 130), h.x, h.y, 0);
@@ -2596,9 +2606,10 @@ function drawHalo() {
   // POSE LADDER — transitions first, then the run cycle underneath it all
   let drew = false;
   const air = !h.grounded;
+  if(S.eclipse)drew=Eclipse.swing();
   if (!drew) drew = drawDualHalo(); // PACK 7 — in Level 2 the dual frames own her movement, the spin and the second draw
   if (!drew && S.pair) drew = drawPairHalo(); // SNAP V2 — a live pair owns her pose outright
-  if (!drew && h.dodgeT > 0) { // ground: six beats. air: the vault — arch, flip, dive, open
+  if(drew) { /* One visible pose per beat. */ } else if (h.dodgeT > 0) { // ground: six beats. air: the vault — arch, flip, dive, open
     const dp = 1 - h.dodgeT / CONFIG.dodgeTime;
     if (air) {
       if (dp < 0.25) drew = drawPose(POSES.v1, 0.5, h.x, h.y, 128, {});
@@ -2655,7 +2666,7 @@ function drawHalo() {
   }
   else if (h.slideT > 0) drew = drawPose(POSES.c02, 0.52, h.x + 6, h.y, 106, {}); // the slide — low and stretched, gone under (interim frame; pack 6 upgrades it)
   else if (h.walkOutT > 0) drew = drawPose(POSES.wo, 0.5, h.x, h.y, 132, {}); // WO-01 — the burst back into the sprint
-  else if (S.elapsed < 10) drew = drawPose([POSES.w1, POSES.w2, POSES.w3, POSES.w4][Math.floor(h.walkPhase) % 4], 0.5, h.x, h.y, 130, {}); // the WALK stage — every run opens on the walk
+  else if (S.elapsed<10 && h.slamImpactT<=0 && Finish.ready(Finish.assets.stride)) drew=Finish.walk(h); else if (S.elapsed < 10 && h.slamImpactT<=0) drew = drawPose([POSES.w1, POSES.w2, POSES.w3, POSES.w4][Math.floor(h.walkPhase) % 4], 0.5, h.x, h.y, 130, {}); // the WALK stage — every run opens on the walk
   else if (h.slamImpactT > 0) drew = drawPose(h.slamImpactT > 0.26 ? POSES.slamimp : (h.slamImpactT > 0.13 ? POSES.s4 : POSES.c02), 0.5, h.x, h.y, 128, {}); // blade in the earth, the pull free, then the rebound out
   else if (h.strideT > 0) drew = h.strideT > 0.14 ? drawPose(POSES.land, POSE_ANCHOR.land, h.x, h.y, 124, {}) : drawPose(POSES.stride, 0.5, h.x, h.y, 128, {});
   if (!drew && !air) { // an enemy closing in and a charge ready: she coils (the windup beat)
@@ -2684,7 +2695,7 @@ function drawHalo() {
   if (!drew) drawActor(0, h.x, h.y, 118, {});
   drawHaloRings(h.x, h.y);
   // the slash flash rides her blade through the swing (pack 4)
-  if (h.attackT > 0 && FX.slash.complete && FX.slash.naturalWidth) {
+  if (!Finish.staged() && h.attackT > 0 && FX.slash.complete && FX.slash.naturalWidth) {
     ctx.save();
     ctx.translate(h.x + 58, h.y - 56);
     ctx.rotate(h.slashAlt ? 0.55 : -0.35);
@@ -2722,7 +2733,7 @@ try {
 function drawScannerFx() {
   const h = S.halo;
   const ready = img => img && img.complete && img.naturalWidth;
-  if (S.bootT > 0 && ready(FX.boot) && S.mode !== 'gameover') { // the boot ring spins up around her
+  if (!Finish.staged() && S.bootT > 0 && ready(FX.boot) && S.mode !== 'gameover') { // the boot ring spins up around her
     const p = 1 - S.bootT / 0.9, sz = 120 + p * 50;
     ctx.save(); ctx.globalAlpha = Math.sin(Math.min(1, p) * Math.PI) * 0.9;
     ctx.translate(h.x + 4, h.y - 56); ctx.rotate(S.time * 5);
@@ -2759,7 +2770,7 @@ function drawCinematic() {
   // foreground cherry branches frame the top (pack 4 — decoration only, no branch mechanics)
   if (WORLD.branch.complete && WORLD.branch.naturalWidth) {
     const im = WORLD.branch, bw = 560, bh = bw * im.naturalHeight / im.naturalWidth;
-    ctx.save(); ctx.globalAlpha = 0.92;
+    ctx.save(); ctx.globalAlpha = 0.53;
     ctx.translate(0, Math.sin(S.time * 0.7) * 3);
     ctx.drawImage(im, -30, -20, bw, bh);
     ctx.translate(W + 30, 0); ctx.scale(-1, 1);
@@ -2803,7 +2814,7 @@ function drawCinematic() {
   g.addColorStop(0, 'rgba(0,0,12,0)'); g.addColorStop(1, 'rgba(0,0,12,.44)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   if (GRAIN) {
-    ctx.save(); ctx.globalAlpha = 0.05;
+    ctx.save(); ctx.globalAlpha = 0.025;
     const ox = -Math.floor(Math.random() * 128), oy = -Math.floor(Math.random() * 128);
     for (let x = ox; x < W; x += 256) for (let y = oy; y < H; y += 256) ctx.drawImage(GRAIN, x, y);
     ctx.restore();
@@ -2821,14 +2832,14 @@ function drawCinematic() {
 // HUD + CONTROLS
 // ============================================================
 function drawHUD() {
-  const h = S.halo;
+  Finish.hud();const h = S.halo;
   ctx.textAlign = 'left';
   // portrait medallion
   if (artReady(ART.cast)) {
     const cw = ART.cast.naturalWidth / 2;
     ctx.save();
     ctx.beginPath(); ctx.arc(28, 26, 17, 0, 7); ctx.clip();
-    ctx.drawImage(ART.cast, cw * 0.24, cw * 0.06, cw * 0.26, cw * 0.26, 11, 9, 34, 34);
+    if(Finish.ready(Finish.assets.cover))ctx.drawImage(Finish.assets.cover,239,110,775,775,11,9,34,34);else ctx.drawImage(ART.cast, cw * 0.24, cw * 0.06, cw * 0.26, cw * 0.26, 11, 9, 34, 34);
     ctx.restore();
     ctx.save(); ctx.strokeStyle = '#ff2038'; ctx.lineWidth = 2; ctx.shadowColor = '#ff2038'; ctx.shadowBlur = 7;
     ctx.beginPath(); ctx.arc(28, 26, 17, 0, 7); ctx.stroke(); ctx.restore();
@@ -2982,11 +2993,11 @@ function drawControls() {
   for (const d of defs) {
     const b = d.b;
     ctx.save();
-    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7);
-    ctx.fillStyle = 'rgba(8,12,24,.55)'; ctx.fill();
-    ctx.strokeStyle = d.color; ctx.lineWidth = 2.4;
-    ctx.shadowColor = d.color; ctx.shadowBlur = 13; ctx.stroke();
-    ctx.shadowBlur = 0;
+    Finish.dial(d);
+
+
+
+
     if (S.btnIntroT > 0 && (d.kind === 'spin' || d.kind === 'scan')) { // LEVEL 2 — the new buttons announce themselves (Will): a pulsing ring and a NEW! tag
       const pu = 0.5 + 0.5 * Math.sin(S.time * 9);
       ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 6 + 5 * pu, 0, 7);
@@ -3064,8 +3075,8 @@ function drawControls() {
       ctx.beginPath(); ctx.moveTo(b.x - 5.5, b.y - 4); ctx.lineTo(b.x, b.y + 2); ctx.lineTo(b.x + 5.5, b.y - 4); ctx.stroke();
       ctx.restore();
     }
-    ctx.font = '900 10px Arial'; ctx.textAlign = 'center';
-    ctx.fillText(inOD ? 'AUTO' : b.label, b.x, b.y + 27);
+    ctx.font = 'italic 900 10px Arial'; ctx.textAlign = 'center';
+    ctx.fillStyle="#fff";ctx.fillText(inOD ? 'AUTO' : b.label, b.x, b.y + 27);
     ctx.restore();
   }
   // dodge charge pips — two once DOUBLE DODGE is unlocked
@@ -3121,7 +3132,7 @@ function draw() {
   if (S.shake > 0 || S.shakeY > 0) ctx.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake + (S.shakeY || 0));
   if (S.zoom > 1.001) { ctx.translate(W / 2, H / 2); ctx.scale(S.zoom, S.zoom); ctx.translate(-W / 2, -H / 2); }
   drawBackground();
-  drawGround();
+  drawGround(); Finish.air();
   if (S.mode === 'lab') { drawLabStage(); ctx.restore(); return; }
   if (S.pursuit && S.pursuit.ronin && !S.pursuit.ronin.dead) drawRonin(S.pursuit.ronin);
   for (const e of S.enemies) if (!e.dead) drawEnemy(e);
@@ -3136,7 +3147,7 @@ function draw() {
   for (const s of S.shots) if (!s.dead) drawShot(s);
   // AFTERIMAGE REMOVAL (Will, Jan 1) — ghost-clone rendering removed; she is one character
   ctx.save(); if (S.halo.leanX) ctx.translate(S.halo.leanX, 0); // ARSENAL — the auto-dodge lean shifts her whole figure, one character, no rotation
-  drawHalo();
+  Eclipse.tails();drawHalo();Eclipse.wave();
   ctx.restore();
   if (S.spinT > 0) { // L2 SMOOTHNESS — the spin wears its blades: two arcs sweep around her the whole time
     const hh = S.halo, a0 = S.spinPhase * 14;
@@ -3148,7 +3159,7 @@ function draw() {
     ctx.beginPath(); ctx.arc(hh.x + 6, hh.y - 58, 74, -a0 * 1.3, -a0 * 1.3 + 1.7); ctx.stroke();
     ctx.restore();
   }
-  drawFx();
+  drawFx(); Finish.effects();
   drawDangerArrows(); // SMALL STUFF — fair-warning arrows for winding-up enemies
   drawScannerFx();
   for (const pt of S.particles) {
@@ -3188,7 +3199,7 @@ function draw() {
   ctx.save(); ctx.strokeStyle = 'rgba(255,214,232,.4)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
   for (const st of S.streaks) { ctx.globalAlpha = Math.min(1, st.life) * 0.55; ctx.beginPath(); ctx.moveTo(st.x, st.y); ctx.lineTo(st.x + st.len, st.y); ctx.stroke(); }
   ctx.restore();
-  // ARSENAL — comic-book callout cards: colored panel, black border, bold black ink, a tilt, a pop
+  // ARSENAL — NEON STARBURST callouts (Will): his comic starburst cards, remaster-grade neon — dark core, glowing tube edge, white-hot text
   const BIGCALLS = ['PERFECT!', 'REFLECTED', 'SENT BACK', 'SPIN REFLECT', 'UNTOUCHABLE +300', 'THE WALK', 'SPIN CUT', 'SHOCKWAVE', 'DOUBLE BLOCK', 'DOUBLE JUMP', 'DOUBLE DODGE', 'AUTO DODGE x3', 'TWIN THROW', 'SIX-STAR RACK'];
   for (const f of S.floaters) {
     const big = BIGCALLS.indexOf(f.text) >= 0;
@@ -3205,13 +3216,13 @@ function draw() {
       ctx.beginPath();
       const spikes = 12, R1 = tw * 0.72, R2 = tw * 0.58;
       for (let i = 0; i < spikes * 2; i++) { const a = (i / (spikes * 2)) * Math.PI * 2, r = i % 2 ? R2 : R1; const px = Math.cos(a) * r, py = Math.sin(a) * r * 0.42; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
-      ctx.closePath(); ctx.fillStyle = f.color; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#0a0a0c'; ctx.stroke();
+      ctx.closePath(); ctx.save(); ctx.shadowColor = f.color; ctx.shadowBlur = 16; ctx.fillStyle = '#0b0b16'; ctx.fill(); ctx.restore(); ctx.lineWidth = 2.5; ctx.strokeStyle = f.color; ctx.stroke(); ctx.save(); ctx.scale(0.84, 0.84); ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
     } else {
       ctx.beginPath(); ctx.roundRect(-tw / 2, -th / 2, tw, th, 5);
-      ctx.fillStyle = f.color; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#0a0a0c'; ctx.stroke();
+      ctx.save(); ctx.shadowColor = f.color; ctx.shadowBlur = 10; ctx.fillStyle = '#0b0b16'; ctx.fill(); ctx.restore(); ctx.lineWidth = 2; ctx.strokeStyle = f.color; ctx.stroke();
     }
-    ctx.fillStyle = '#0a0a0c';
-    ctx.fillText(f.text, 0, 1);
+    ctx.save(); ctx.shadowColor = f.color; ctx.shadowBlur = big ? 9 : 6; ctx.fillStyle = '#ffffff';
+    ctx.fillText(f.text, 0, 1); ctx.restore();
     ctx.restore();
   }
   drawCinematic();
@@ -3225,7 +3236,7 @@ function draw() {
     ctx.strokeRect(3, 3, W - 6, H - 6);
     ctx.restore();
   }
-  if (S.mode === 'playing' || S.mode === 'overdrive' || S.mode === 'overdrive-charge') drawHUD();
+  if (S.mode === 'playing' || S.mode === 'overdrive' || S.mode === 'overdrive-charge') { drawHUD(); Eclipse.hud(); }
 
   if (S.mode === 'loading') {
     ctx.fillStyle = 'rgba(3,3,8,.8)'; ctx.fillRect(0, 0, W, H);
@@ -3499,10 +3510,11 @@ window.Z7TICK = function (dt) {
 window.Z7RETRY = function () { Z7G.tries = {}; for (const im of Z7G.imgs) { if (im.complete && im.naturalWidth === 0) { const s = im.src; im.src = ''; im.src = s; } } };
 
 // ---------- frame loop ----------
-let lastTs = 0;
+Finish.setup(); window.addEventListener("resize",Finish.setup); let lastTs = 0;
 function frame(ts) {
   const dtRaw = Math.min(0.033, lastTs ? (ts - lastTs) / 1000 : 0.016);
   lastTs = ts;
+  if(S.eclipse?.intro){Eclipse.film(dtRaw);requestAnimationFrame(frame);return}
   if (!S.paused) { if (S.mode === 'lab') updateLab(dtRaw); else update(dtRaw); }
   syncMenu();
   draw();
