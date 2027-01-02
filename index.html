@@ -2458,12 +2458,7 @@ function drawHaloRings(x, y) {
   if (h.shieldT > 0 || h.parryT > 0) {
     // FRONT SHIELD — a curved barrier plate in front of her, facing the
     // threat. Nothing behind her, nothing around her. (Will, 2026-12-31)
-    if (FX.shield.complete && FX.shield.naturalWidth) { // pack-4 hex plate, on her forearms in front of her
-      const fl = h.parryT > 0 ? 1.22 : 1, sz = 118 * fl;
-      ctx.save(); ctx.globalAlpha = Finish.staged()?.23: h.parryT > 0 ? 1 : 0.92;
-      ctx.drawImage(FX.shield, x + 58 - sz / 2, y - 58 - sz / 2, sz, sz);
-      ctx.restore();
-    } ctx.save(); if(Finish.staged())ctx.globalAlpha=.2;
+    ctx.save(); if(Finish.staged())ctx.globalAlpha=.2;
     const cxp = x + 54, cyp = y - 58;
     const fl = h.parryT > 0 ? 1.3 : 1; // the plate flares on impact
     ctx.strokeStyle = 'rgba(255,45,85,.28)'; ctx.lineWidth = 2;
