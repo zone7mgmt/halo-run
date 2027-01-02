@@ -1008,7 +1008,7 @@ function shieldAbility() {
   SFX.block();
 }
 function pressAction(a) {
-  if (S.drawSceneT > 0.3) { S.drawSceneT = Math.min(S.drawSceneT, 0.3); return; } // THE DRAW — any input skips the cutscene
+  if (S.drawSceneT > 0) { if (S.drawSceneT > 0.3 && (S.drawSceneAge || 0) > 1.6) S.drawSceneT = Math.min(S.drawSceneT, 0.3); return; } // THE DRAW — any input skips the cutscene
   if (S.mode === 'title' || S.mode === 'gameover') { startGame(); return; }
   if (S.paused) { S.paused = false; return; }
   if (a === 'up') pressJump();
@@ -1028,7 +1028,7 @@ function canvasPos(ev) {
 function handlePress(x, y) {
   if(S.eclipse?.intro){Eclipse.skip();return}
   if(S.eclipse && (S.mode==='playing'||S.mode==='overdrive') && inBtn(Eclipse.button,x,y)){Eclipse.fire();return}
-  if (S.drawSceneT > 0.3) { S.drawSceneT = Math.min(S.drawSceneT, 0.3); return; } // THE DRAW — a tap skips the cutscene
+  if (S.drawSceneT > 0) { if (S.drawSceneT > 0.3 && (S.drawSceneAge || 0) > 1.6) S.drawSceneT = Math.min(S.drawSceneT, 0.3); return; } // THE DRAW — a tap skips the cutscene
   if (S.mode === 'lab') {
     const L = S.lab;
     if (L && L.auto) { exitLab(); S.mode = 'howto'; return; } // demo: any tap goes back to HOW TO PLAY
@@ -1445,7 +1445,7 @@ function onWalkEnd() { // LEVEL 2 — the FIRST power Walk changes her: second s
   if (S.dual) { Eclipse.ascend(); return; }
   S.dual = true;
   S.cutVideo = cutShow(); S.drawFlashDone = false; // THE DRAW (Will) — his cutscene film plays when loaded; the letterbox draw is the fallback
-  S.drawSceneT = S.cutVideo ? 6.9 : 2.6; S.slowmoT = Math.max(S.slowmoT, S.drawSceneT);
+  S.drawSceneT = S.cutVideo ? 6.9 : 2.6; S.drawSceneAge = 0; S.slowmoT = Math.max(S.slowmoT, S.drawSceneT);
   S.halo.protectT = Math.max(S.halo.protectT || 0, S.drawSceneT + 1.0); // nothing touches her during her moment
   S.halo.drawT = 0.8; // SECOND DRAW — P0, P1 (held), P2 — at slowmo speed the 0.8s draw becomes a 2.3s reveal
 }
@@ -1916,7 +1916,7 @@ function updateOverdrive(dt) {
 function update(dtRaw) {
   const h = S.halo;
   let dt = dtRaw;
-  if (S.drawSceneT > 0) { S.drawSceneT = Math.max(0, S.drawSceneT - dtRaw); if (!S.drawFlashDone && !S.cutVideo && S.halo.drawT <= 0.2 && S.halo.drawT > 0) { S.drawFlashDone = true; S.flashT = Math.max(S.flashT, 0.22); S.shake = Math.max(S.shake, 7); SFX.fanfare(); } if (S.drawSceneT <= 0) armLevel2(); }
+  if (S.drawSceneT > 0) { S.drawSceneT = Math.max(0, S.drawSceneT - dtRaw); S.drawSceneAge = (S.drawSceneAge || 0) + dtRaw; if (!S.drawFlashDone && !S.cutVideo && S.halo.drawT <= 0.2 && S.halo.drawT > 0) { S.drawFlashDone = true; S.flashT = Math.max(S.flashT, 0.22); S.shake = Math.max(S.shake, 7); SFX.fanfare(); } if (S.drawSceneT <= 0) armLevel2(); }
   if (S.slowmoT > 0) { S.slowmoT -= dtRaw; dt = dtRaw * 0.35; }
   if (S.hitStop > 0) { S.hitStop -= dtRaw; dt = Math.min(dt, dtRaw * 0.1); }
   if (S.dyingT > 0) { S.dyingT -= dtRaw; if (S.dyingT <= 0) finishDeath(); } // SMALL STUFF — the slow-mo death lands in SIGNAL LOST
@@ -2121,6 +2121,7 @@ function startGame() {
   S = newState(keepMode);
   CONFIG.maxCharges = 3; S.halo.charges = CONFIG.startCharges; // TWO RACKS — every run starts on the red 3-rack
   S.mulSmooth = 0.5; S.twinShown = false;
+  if (typeof cutVideoEl !== 'undefined' && cutVideoEl && cutVideoEl.readyState < 2) { try { cutVideoEl.load(); } catch (e) {} }
   S.bootT = 0.9; S.scanT = 1.15; // her scanner boots and sweeps once as the run begins
   S.spawnTimer = 2.6; // a breath before the first enemy — the walk settles in first
   S.halo.protectT = Math.max(S.halo.protectT, 1.9);
