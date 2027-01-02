@@ -8,7 +8,7 @@ const Finish=(()=>{
  const snap=()=>S.pair&&S.pair.beat===4;
  const hit=()=>snap()&&S.pair.route.hit;
  function setup(){
-  const scale=Math.min(2,Math.max(1,Math.ceil(canvas.getBoundingClientRect().width*devicePixelRatio/960*4)/4));
+  const scale=Math.min(1.5,Math.max(1,Math.ceil(canvas.getBoundingClientRect().width*devicePixelRatio/960*4)/4));
   if(canvas.width!==960*scale){canvas.width=960*scale;canvas.height=540*scale;}
   ctx.setTransform(scale,0,0,scale,0,0);ctx.imageSmoothingEnabled=true;
  }
